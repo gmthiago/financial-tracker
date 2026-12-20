@@ -4,7 +4,8 @@ Controle de gastos pessoal com visual minimalista, feito para o celular e para o
 
 ## O que faz
 
-- **Início:** painel com os gastos do mês, a comparação com o mês anterior e o total investido com a rentabilidade da carteira.
+- **Início:** painel com quanto do que você recebe no mês já está comprometido, os gastos do mês com a comparação com o mês anterior e o total investido com a rentabilidade da carteira.
+- **Recebimentos:** salário, freelas e outras entradas com a data em que entram; podem repetir todo mês.
 - **Gastos:** lista do mês agrupada por dia, busca, categorias automáticas (aprende com as suas correções), edição, exclusão com desfazer.
 - **Importar fatura:** PDF (inclusive com senha), Excel (.xlsx, .xls), CSV, OFX e foto ou print. Os gastos passam por uma revisão antes de salvar; repetidos e pagamentos da fatura vêm desmarcados.
 - **Divisões:** divide gastos em partes iguais ou com valores diferentes, mostra quanto cada pessoa deve, marca como pago e copia um resumo para enviar.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finanças</title>
-<meta name="claude:search" content="Um controle de gastos pessoal com visual minimalista, em português. Abre num painel com os gastos do mês e o total investido. Mostra o total do mês, os gastos por categoria, a lista de lançamentos, parcelamentos, assinaturas recorrentes e uma carteira de investimentos com cotações, importa faturas de cartão em PDF, Excel, CSV, OFX ou imagem para revisão antes de salvar e permite dividir gastos com outras pessoas. Parecido com um app de finanças pessoais ou um rastreador de despesas.">
+<meta name="claude:search" content="Controle de gastos pessoal minimalista, em português. Abre num painel com quanto do que se recebe já está comprometido, os gastos do mês e o total investido. Importa faturas em PDF, Excel, CSV, OFX ou imagem, cadastra recebimentos, divide gastos com outras pessoas e acompanha parcelas, assinaturas e uma carteira de investimentos. Parecido com um app de finanças pessoais.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -207,6 +207,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     <div class="seg" role="group" aria-label="Seções">
       <button data-v="inicio" aria-pressed="true">Início</button>
       <button data-v="gastos" aria-pressed="false">Gastos</button>
+      <button data-v="recebimentos" aria-pressed="false">Recebimentos</button>
       <button data-v="divisoes" aria-pressed="false">Divisões</button>
       <button data-v="mensais" aria-pressed="false">Mensais</button>
       <button data-v="carteira" aria-pressed="false">Carteira</button>
@@ -258,6 +259,11 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- RECEBIMENTOS -->
+  <section id="v-recebimentos" hidden>
+    <div id="recebimentos"></div>
   </section>
 
   <!-- DIVISOES -->
@@ -430,6 +436,21 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sh"><button type="button" class="btn plain" data-close>Cancelar</button><h2 id="dInvImpT">Revisar posição</h2><button type="button" class="btn plain" id="invImpSave" style="font-weight:700">Adicionar</button></div>
   <div class="sb"><p class="muted" id="invImpInfo" style="font-size:14px;margin:0 0 6px"></p><div id="invImpRows"></div>
   <p class="muted" style="font-size:13px;margin:12px 0 0">Sem preço médio, o rendimento passa a contar a partir de hoje. Você pode completar depois, tocando no investimento.</p></div>
+</dialog>
+
+<dialog id="dInc" aria-labelledby="dIncT">
+  <form method="dialog" id="fInc">
+    <div class="sh"><button type="button" class="btn plain" data-close>Cancelar</button><h2 id="dIncT">Novo recebimento</h2><button class="btn plain" style="font-weight:700">Salvar</button></div>
+    <div class="sb">
+      <label class="field"><span>Valor</span><input id="nAmt" class="amt-in" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+      <label class="field"><span>Descrição</span><input id="nName" placeholder="Ex.: salário, freela, 13º"></label>
+      <label class="field"><span>Data em que entra</span><input id="nDate" type="date"></label>
+      <div class="sw" style="border-top:.5px solid var(--line)"><span>Repete todo mês</span><input type="checkbox" class="toggle" id="nRepeat" aria-label="Repete todo mês"></div>
+      <label class="field" id="nUntilBox" hidden><span>Até (opcional)</span><input id="nUntil" type="month"></label>
+      <p class="err" id="nErr" hidden></p>
+    </div>
+    <div class="sf"><button type="button" class="btn danger" id="nDel">Excluir</button><span></span></div>
+  </form>
 </dialog>
 
 <dialog id="dRec" aria-labelledby="dRecT">
@@ -738,7 +759,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 
 // ===== Estado =====
 const S = {
-  map: new Map(), rec: new Map(), recCol: null, inv: new Map(), invCol: null, mkt: null, mktDoc: null, invBusy: false, invErr: '', invImp: null, ready: false, mode: 'loading', col: null,
+  map: new Map(), inc: new Map(), incCol: null, rec: new Map(), recCol: null, inv: new Map(), invCol: null, mkt: null, mktDoc: null, invBusy: false, invErr: '', invImp: null, ready: false, mode: 'loading', col: null,
   month: today().slice(0,7), view: 'inicio', q: '',
   selecting: false, sel: new Set(),
   imp: null, editId: null, split: null, undo: null,
@@ -786,6 +807,16 @@ function learned(){
 const LS = 'financas.tx.v1';
 function lsLoad(){ try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch { return []; } }
 function lsSave(){ try { localStorage.setItem(LS, JSON.stringify(txs())); } catch {} }
+const LSN = 'financas.inc.v1';
+async function saveInc(r){
+  r.updatedAt = Date.now();
+  S.inc.set(r.id, r);
+  if (S.mode === 'cloud') await S.incCol.doc(r.id).set(clean(r)); else { try { localStorage.setItem(LSN, JSON.stringify([...S.inc.values()])); } catch {} }
+}
+async function removeInc(id){
+  S.inc.delete(id);
+  if (S.mode === 'cloud') await S.incCol.doc(id).delete(); else { try { localStorage.setItem(LSN, JSON.stringify([...S.inc.values()])); } catch {} }
+}
 const LSR = 'financas.rec.v1';
 function lsSaveRec(){ try { localStorage.setItem(LSR, JSON.stringify([...S.rec.values()])); } catch {} }
 async function saveRec(r){
@@ -837,6 +868,7 @@ async function boot(){
     S.mode = 'local';
     for (const t of lsLoad()) S.map.set(t.id, t);
     try { for (const r of JSON.parse(localStorage.getItem(LSR) || '[]')) S.rec.set(r.id, r); } catch {}
+    try { for (const r of JSON.parse(localStorage.getItem(LSN) || '[]')) S.inc.set(r.id, r); } catch {}
     try { for (const r of JSON.parse(localStorage.getItem(LSI) || '[]')) S.inv.set(r.id, r); S.mkt = JSON.parse(localStorage.getItem(LSM) || 'null'); } catch {}
     S.ready = true;
     setBanner('Seus gastos estão sendo salvos só neste navegador. Abra a página pelo Claude, com sua conta, para guardar na nuvem.');
@@ -854,7 +886,14 @@ async function boot(){
     const m = new Map();
     for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); }
     S.rec = m;
-    if (S.view === 'mensais') render();
+    render();
+  }, () => {});
+  S.incCol = db.collection('data/users/' + id + '/lists/recebimentos');
+  S.incCol.onSnapshot(snap => {
+    const m = new Map();
+    for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); }
+    S.inc = m;
+    render();
   }, () => {});
   S.invCol = db.collection('data/users/' + id + '/lists/investimentos');
   S.invCol.onSnapshot(snap => {
@@ -884,13 +923,14 @@ async function boot(){
 function render(){
   $('mlabel').textContent = mLabel(S.month);
   for (const b of document.querySelectorAll('.bar .seg button')) b.setAttribute('aria-pressed', b.dataset.v === S.view);
-  for (const v of ['inicio','gastos','divisoes','mensais','carteira','importar']) $('v-'+v).hidden = S.view !== v;
+  for (const v of ['inicio','gastos','recebimentos','divisoes','mensais','carteira','importar']) $('v-'+v).hidden = S.view !== v;
   const all = txs();
   $('status').textContent = !S.ready ? 'Carregando seus dados…' : (all.length ? `${all.length} gasto${all.length>1?'s':''} registrado${all.length>1?'s':''}` + (S.mode === 'cloud' ? ' · salvo na sua conta' : '') : 'Nenhum gasto ainda');
   refreshLists();
   if (S.view === 'gastos') renderGastos();
   if (S.view === 'divisoes') renderSplits();
   if (S.view === 'inicio') renderInicio();
+  if (S.view === 'recebimentos') renderRecebimentos();
   if (S.view === 'mensais') renderMensais();
   if (S.view === 'carteira') { renderCarteira(); if (S.ready && S.mode !== 'loading') refreshMarket(false); }
   if (S.view === 'importar') renderImport();
@@ -1501,6 +1541,65 @@ function portfolio(){
   const tot = rows.reduce((s,r) => s + r.value, 0), cost = rows.reduce((s,r) => s + r.cost, 0), day = rows.reduce((s,r) => s + r.day, 0);
   return {rows, tot, cost, day, gain: tot - cost};
 }
+// ===== Recebimentos =====
+// cada recebimento entra numa data; os que repetem entram todo mês no mesmo dia, até o mês final, se houver
+function incomesIn(X){
+  const out = [];
+  for (const r of S.inc.values()) {
+    if (!r.date || !(r.amount > 0)) continue;
+    const start = r.date.slice(0,7);
+    if (r.repeat ? (X < start || (r.until && X > r.until)) : start !== X) continue;
+    const [y, mo] = X.split('-').map(Number), last = new Date(y, mo, 0).getDate();
+    out.push({r, date: r.repeat ? `${X}-${pad(Math.min(+r.date.slice(8,10), last))}` : r.date, amount: r.amount});
+  }
+  return out.sort((a,b) => a.date.localeCompare(b.date));
+}
+// o que já está comprometido no mês: gastos lançados (sua parte, com recorrentes fora da fatura) e parcelas que ainda vão chegar
+function committedIn(X){
+  const spent = inMonth(X).reduce((s,t) => s + mine(t), 0);
+  const later = installments().reduce((s,I) => s + (instIn(I, X) && I.month < X ? I.my : 0), 0);
+  return {spent, later, total: spent + later};
+}
+function renderRecebimentos(){
+  const box = $('recebimentos'), X = S.month, td = today();
+  const list = incomesIn(X);
+  const tot = list.reduce((s,i) => s + i.amount, 0), inn = list.filter(i => i.date <= td).reduce((s,i) => s + i.amount, 0);
+  if (!S.inc.size) {
+    box.innerHTML = `<div class="card empty">
+      <svg width="96" height="70" viewBox="0 0 96 70" aria-hidden="true"><rect x="12" y="22" width="72" height="40" rx="8" fill="var(--fill)"/><circle cx="48" cy="42" r="10" fill="var(--green)"/><path d="M48 4v14m-6-6 6 6 6-6" stroke="var(--green)" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>Quanto vai entrar?</h2>
+      <p>Cadastre salário, freelas e outros recebimentos com a data em que entram. O Início mostra quanto disso já está comprometido com seus gastos.</p>
+      <button class="btn pri" data-act="addinc">Novo recebimento</button></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="card">
+      <p class="eyebrow">Recebimentos de ${esc(mLong(X))}</p>
+      <div class="big">${fmt(tot)}</div>
+      <div class="kv"><div><b>${fmt(inn)}</b><span>Já entrou</span></div><div><b>${fmt(tot - inn)}</b><span>Vai entrar</span></div></div>
+    </div>
+    <div class="card" style="padding:0;margin-top:18px">
+      <div class="sec-h"><div><h2>Neste mês</h2><p>${list.length} recebimento${list.length === 1 ? '' : 's'}</p></div><button class="btn plain" data-act="addinc">Adicionar</button></div>
+      ${list.map(i => `<button class="mi" data-inc="${esc(i.r.id)}"><span class="ic" style="background:var(--green)">${esc((i.r.name || '?')[0].toUpperCase())}</span>
+        <span class="t"><b>${esc(i.r.name)}${i.r.repeat ? '<span class="tag">todo mês</span>' : ''}</b><span>${i.date <= td ? 'entrou em ' : 'entra em '}${esc(dShort(i.date))}${i.r.repeat && i.r.until ? ' · até ' + esc(mShort(i.r.until)) : ''}</span></span>
+        <span class="a" style="color:var(--green)">${fmt(i.amount)}</span></button>`).join('') || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum recebimento neste mês.</p>`}
+    </div>`;
+}
+let incEdit = null;
+function openInc(r){
+  incEdit = r || null;
+  $('dIncT').textContent = r ? 'Editar recebimento' : 'Novo recebimento';
+  $('nAmt').value = r ? (r.amount/100).toFixed(2).replace('.', ',') : '';
+  $('nName').value = r ? r.name : '';
+  $('nDate').value = r ? r.date : (S.month === today().slice(0,7) ? today() : S.month + '-05');
+  $('nRepeat').checked = r ? !!r.repeat : false;
+  $('nUntil').value = r && r.until ? r.until : '';
+  $('nUntilBox').hidden = !$('nRepeat').checked;
+  $('nDel').hidden = !r;
+  $('nErr').hidden = true;
+  $('dInc').showModal();
+  if (!r) $('nAmt').focus();
+}
+
 function renderInicio(){
   const box = $('inicio');
   const X = S.month, prevM = addMonth(X, -1);
@@ -1524,7 +1623,21 @@ function renderInicio(){
     delta = Math.abs(d) < 1 ? `Parecido com ${pm}` : `${Math.round(Math.abs(d))}% ${d < 0 ? 'a menos' : 'a mais'} que ${pm}`;
   }
   const gc = pf.gain > 0 ? 'var(--green)' : pf.gain < 0 ? 'var(--red)' : 'inherit';
-  box.innerHTML = `<div class="dash">
+  const incs = incomesIn(X), incTot = incs.reduce((s,i) => s + i.amount, 0), cm = committedIn(X);
+  const ratio = incTot ? cm.total / incTot : 0, free = incTot - cm.total;
+  const over = incTot && cm.total > incTot;
+  const incCard = S.inc.size ? `<div class="card" style="margin:0 0 18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+        <div><p class="eyebrow">Do que você recebe em ${esc(MONTHS[+X.slice(5) - 1])}</p>
+          <div class="big" style="color:${over ? 'var(--red)' : 'inherit'}">${incTot ? Math.round(ratio * 100) + '%' : '—'}</div>
+          <div class="delta">${incTot ? `já comprometido: ${fmt(cm.total)} de ${fmt(incTot)}` : 'Nenhum recebimento cadastrado neste mês'}</div></div>
+        ${incTot ? `<div style="text-align:right"><b style="font-size:22px;font-variant-numeric:tabular-nums;color:${over ? 'var(--red)' : 'var(--green)'}">${over ? '−' : ''}${fmt(Math.abs(free))}</b><div class="muted" style="font-size:13px">${over ? 'acima do que entra' : 'livre no mês'}</div></div>` : ''}
+      </div>
+      ${incTot ? `<div class="stackbar" style="height:14px;border-radius:7px" aria-hidden="true"><i style="width:${Math.min(100, cm.spent / incTot * 100).toFixed(2)}%;background:${over ? 'var(--red)' : 'var(--blue)'}"></i><i style="width:${Math.max(0, Math.min(100 - cm.spent / incTot * 100, cm.later / incTot * 100)).toFixed(2)}%;background:${over ? 'var(--red)' : 'var(--blue)'};opacity:.45"></i></div>
+      <ul class="cats"><li><span class="dot" style="background:var(--blue)"></span><span class="n">Gastos do mês, sua parte</span><span class="v">${fmt(cm.spent)}</span></li>${cm.later ? `<li><span class="dot" style="background:var(--blue);opacity:.45"></span><span class="n">Parcelas que ainda vão chegar</span><span class="v">${fmt(cm.later)}</span></li>` : ''}<li><span class="dot" style="background:var(--green)"></span><span class="n">Recebimentos do mês</span><span class="v">${fmt(incTot)}</span></li></ul>` : ''}
+      <div class="go" style="padding-top:8px"><button class="btn plain" data-go="recebimentos">Ver recebimentos</button></div>
+    </div>` : `<div class="card" style="margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">Quanto do que você recebe já está comprometido?</b><div class="muted" style="font-size:14px">Cadastre seus recebimentos para ver aqui.</div></div><button class="btn pri" data-act="addinc">Cadastrar recebimento</button></div>`;
+  box.innerHTML = incCard + `<div class="dash">
     <div class="card">
       <p class="eyebrow">Gastos de ${esc(MONTHS[+X.slice(5) - 1])}</p>
       <div class="big">${fmt(my)}</div>
@@ -1982,6 +2095,8 @@ document.addEventListener('click', e => {
   const go = e.target.closest('[data-go]'); if (go) { S.view = go.dataset.go; render(); return; }
   const act = e.target.closest('[data-act=add]'); if (act) { openEdit(null); return; }
   if (e.target.closest('[data-act=addrec]')) { openRec(null); return; }
+  if (e.target.closest('[data-act=addinc]')) { openInc(null); return; }
+  const ic = e.target.closest('.mi[data-inc]'); if (ic) { const r = S.inc.get(ic.dataset.inc); if (r) openInc({...r}); return; }
   if (e.target.closest('[data-act=addinv]')) { openInv(null); return; }
   if (e.target.closest('[data-act=impinv]')) { $('dImpPos').showModal(); return; }
   if (e.target.closest('[data-act=rates]')) { const r = (mkt().rates) || {}; const f = v => v == null ? '' : String(v).replace('.', ','); $('xCdi').value = f(r.cdi); $('xSelic').value = f(r.selic); $('xIpca').value = f(r.ipca); $('dRates').showModal(); return; }
@@ -2047,6 +2162,27 @@ function readRec(){
   delete r.auto; delete r.seen;
   return r;
 }
+$('nRepeat').onchange = () => { $('nUntilBox').hidden = !$('nRepeat').checked; };
+$('fInc').onsubmit = async e => {
+  e.preventDefault();
+  const amt = P.money($('nAmt').value), name = $('nName').value.trim(), date = $('nDate').value, rep = $('nRepeat').checked, until = $('nUntil').value;
+  const bad = m => { $('nErr').textContent = m; $('nErr').hidden = false; };
+  if (!amt || amt <= 0) return bad('Digite o valor.');
+  if (!name) return bad('Digite uma descrição.');
+  if (!date) return bad('Escolha a data em que entra.');
+  if (rep && until && until < date.slice(0,7)) return bad('O mês final vem antes da primeira data.');
+  const r = {...(incEdit || {id: uid(), createdAt: Date.now()}), name, amount: amt, date, repeat: rep, until: rep && until ? until : null};
+  $('dInc').close();
+  try { await saveInc(r); toast('Recebimento salvo.'); } catch (er) { saveErr(er); }
+  if (!rep && !date.startsWith(S.month)) S.month = date.slice(0,7);
+  render();
+};
+$('nDel').onclick = async () => {
+  const r = incEdit; $('dInc').close(); if (!r) return;
+  try { await removeInc(r.id); } catch (er) { saveErr(er); }
+  render();
+  toast(r.repeat ? 'Recebimento excluído de todos os meses.' : 'Recebimento excluído.', async () => { try { await saveInc({...r}); } catch (er) { saveErr(er); } render(); });
+};
 $('fRec').onsubmit = async e => {
   e.preventDefault();
   const r = readRec(); if (!r) return;
