@@ -214,7 +214,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
       <button data-v="importar" aria-pressed="false">Importar</button>
     </div>
     <span class="grow"></span>
-    <button class="btn pri" id="add"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 1v12M1 7h12"/></svg>Novo gasto</button>
+    <button class="btn pri" id="add"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 1v12M1 7h12"/></svg><span id="addL">Novo gasto</span></button>
   </div>
 
   <div id="banner" class="banner" hidden></div>
@@ -923,6 +923,7 @@ async function boot(){
 function render(){
   $('mlabel').textContent = mLabel(S.month);
   for (const b of document.querySelectorAll('.bar .seg button')) b.setAttribute('aria-pressed', b.dataset.v === S.view);
+  $('addL').textContent = S.view === 'recebimentos' ? 'Novo recebimento' : 'Novo gasto';
   for (const v of ['inicio','gastos','recebimentos','divisoes','mensais','carteira','importar']) $('v-'+v).hidden = S.view !== v;
   const all = txs();
   $('status').textContent = !S.ready ? 'Carregando seus dados…' : (all.length ? `${all.length} gasto${all.length>1?'s':''} registrado${all.length>1?'s':''}` + (S.mode === 'cloud' ? ' · salvo na sua conta' : '') : 'Nenhum gasto ainda');
@@ -1562,7 +1563,7 @@ function committedIn(X){
 }
 function renderRecebimentos(){
   const box = $('recebimentos'), X = S.month, td = today();
-  const list = incomesIn(X);
+  const list = incomesIn(X), NX = addMonth(X, 1), next = incomesIn(NX), nTot = next.reduce((s,i) => s + i.amount, 0);
   const tot = list.reduce((s,i) => s + i.amount, 0), inn = list.filter(i => i.date <= td).reduce((s,i) => s + i.amount, 0);
   if (!S.inc.size) {
     box.innerHTML = `<div class="card empty">
@@ -1578,11 +1579,18 @@ function renderRecebimentos(){
       <div class="kv"><div><b>${fmt(inn)}</b><span>Já entrou</span></div><div><b>${fmt(tot - inn)}</b><span>Vai entrar</span></div></div>
     </div>
     <div class="card" style="padding:0;margin-top:18px">
-      <div class="sec-h"><div><h2>Neste mês</h2><p>${list.length} recebimento${list.length === 1 ? '' : 's'}</p></div><button class="btn plain" data-act="addinc">Adicionar</button></div>
-      ${list.map(i => `<button class="mi" data-inc="${esc(i.r.id)}"><span class="ic" style="background:var(--green)">${esc((i.r.name || '?')[0].toUpperCase())}</span>
-        <span class="t"><b>${esc(i.r.name)}${i.r.repeat ? '<span class="tag">todo mês</span>' : ''}</b><span>${i.date <= td ? 'entrou em ' : 'entra em '}${esc(dShort(i.date))}${i.r.repeat && i.r.until ? ' · até ' + esc(mShort(i.r.until)) : ''}</span></span>
-        <span class="a" style="color:var(--green)">${fmt(i.amount)}</span></button>`).join('') || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum recebimento neste mês.</p>`}
+      <div class="sec-h"><div><h2>Em ${esc(MONTHS[+X.slice(5) - 1])}</h2><p>${list.length} recebimento${list.length === 1 ? '' : 's'}</p></div><button class="btn plain" data-act="addinc">Adicionar</button></div>
+      ${incRows(list, td) || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum recebimento neste mês.</p>`}
+    </div>
+    <div class="card" style="padding:0;margin-top:18px">
+      <div class="sec-h"><div><h2>Em ${esc(MONTHS[+NX.slice(5) - 1])}</h2><p>Próximo mês · ${fmt(nTot)}</p></div></div>
+      ${incRows(next, td) || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum recebimento cadastrado para ${esc(MONTHS[+NX.slice(5) - 1])}.</p>`}
     </div>`;
+}
+function incRows(list, td){
+  return list.map(i => `<button class="mi" data-inc="${esc(i.r.id)}"><span class="ic" style="background:var(--green)">${esc((i.r.name || '?')[0].toUpperCase())}</span>
+    <span class="t"><b>${esc(i.r.name)}${i.r.repeat ? '<span class="tag">todo mês</span>' : ''}</b><span>${i.date <= td ? 'entrou em ' : 'entra em '}${esc(dShort(i.date))}${i.r.repeat && i.r.until ? ' · até ' + esc(mShort(i.r.until)) : ''}</span></span>
+    <span class="a" style="color:var(--green)">${fmt(i.amount)}</span></button>`).join('');
 }
 let incEdit = null;
 function openInc(r){
@@ -1623,18 +1631,20 @@ function renderInicio(){
     delta = Math.abs(d) < 1 ? `Parecido com ${pm}` : `${Math.round(Math.abs(d))}% ${d < 0 ? 'a menos' : 'a mais'} que ${pm}`;
   }
   const gc = pf.gain > 0 ? 'var(--green)' : pf.gain < 0 ? 'var(--red)' : 'inherit';
-  const incs = incomesIn(X), incTot = incs.reduce((s,i) => s + i.amount, 0), cm = committedIn(X);
+  // as faturas do mês vencem no mês seguinte e são pagas com o que entra nele
+  const NX = addMonth(X, 1), nm = MONTHS[+NX.slice(5) - 1], xm = MONTHS[+X.slice(5) - 1];
+  const incs = incomesIn(NX), incTot = incs.reduce((s,i) => s + i.amount, 0), cm = committedIn(X);
   const ratio = incTot ? cm.total / incTot : 0, free = incTot - cm.total;
   const over = incTot && cm.total > incTot;
   const incCard = S.inc.size ? `<div class="card" style="margin:0 0 18px">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
-        <div><p class="eyebrow">Do que você recebe em ${esc(MONTHS[+X.slice(5) - 1])}</p>
+        <div><p class="eyebrow">Previsão: o que entra em ${esc(nm)} menos os gastos de ${esc(xm)}</p>
           <div class="big" style="color:${over ? 'var(--red)' : 'inherit'}">${incTot ? Math.round(ratio * 100) + '%' : '—'}</div>
-          <div class="delta">${incTot ? `já comprometido: ${fmt(cm.total)} de ${fmt(incTot)}` : 'Nenhum recebimento cadastrado neste mês'}</div></div>
-        ${incTot ? `<div style="text-align:right"><b style="font-size:22px;font-variant-numeric:tabular-nums;color:${over ? 'var(--red)' : 'var(--green)'}">${over ? '−' : ''}${fmt(Math.abs(free))}</b><div class="muted" style="font-size:13px">${over ? 'acima do que entra' : 'livre no mês'}</div></div>` : ''}
+          <div class="delta">${incTot ? `já comprometido: ${fmt(cm.total)} de ${fmt(incTot)}` : `Nenhum recebimento cadastrado para ${esc(nm)}`}</div></div>
+        ${incTot ? `<div style="text-align:right"><b style="font-size:22px;font-variant-numeric:tabular-nums;color:${over ? 'var(--red)' : 'var(--green)'}">${over ? '−' : ''}${fmt(Math.abs(free))}</b><div class="muted" style="font-size:13px">${over ? 'acima do que entra' : 'livre em ' + esc(nm)}</div></div>` : ''}
       </div>
       ${incTot ? `<div class="stackbar" style="height:14px;border-radius:7px" aria-hidden="true"><i style="width:${Math.min(100, cm.spent / incTot * 100).toFixed(2)}%;background:${over ? 'var(--red)' : 'var(--blue)'}"></i><i style="width:${Math.max(0, Math.min(100 - cm.spent / incTot * 100, cm.later / incTot * 100)).toFixed(2)}%;background:${over ? 'var(--red)' : 'var(--blue)'};opacity:.45"></i></div>
-      <ul class="cats"><li><span class="dot" style="background:var(--blue)"></span><span class="n">Gastos do mês, sua parte</span><span class="v">${fmt(cm.spent)}</span></li>${cm.later ? `<li><span class="dot" style="background:var(--blue);opacity:.45"></span><span class="n">Parcelas que ainda vão chegar</span><span class="v">${fmt(cm.later)}</span></li>` : ''}<li><span class="dot" style="background:var(--green)"></span><span class="n">Recebimentos do mês</span><span class="v">${fmt(incTot)}</span></li></ul>` : ''}
+      <ul class="cats"><li><span class="dot" style="background:var(--blue)"></span><span class="n">Gastos de ${esc(xm)}, sua parte</span><span class="v">${fmt(cm.spent)}</span></li>${cm.later ? `<li><span class="dot" style="background:var(--blue);opacity:.45"></span><span class="n">Parcelas que ainda vão chegar</span><span class="v">${fmt(cm.later)}</span></li>` : ''}<li><span class="dot" style="background:var(--green)"></span><span class="n">Recebimentos de ${esc(nm)}</span><span class="v">${fmt(incTot)}</span></li></ul>` : ''}
       <div class="go" style="padding-top:8px"><button class="btn plain" data-go="recebimentos">Ver recebimentos</button></div>
     </div>` : `<div class="card" style="margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">Quanto do que você recebe já está comprometido?</b><div class="muted" style="font-size:14px">Cadastre seus recebimentos para ver aqui.</div></div><button class="btn pri" data-act="addinc">Cadastrar recebimento</button></div>`;
   box.innerHTML = incCard + `<div class="dash">
@@ -2079,7 +2089,7 @@ async function delMany(ids){
 $('prev').onclick = () => { S.month = addMonth(S.month, -1); render(); };
 $('next').onclick = () => { S.month = addMonth(S.month, 1); render(); };
 document.querySelector('.bar .seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.view = b.dataset.v; render(); };
-$('add').onclick = () => openEdit(null);
+$('add').onclick = () => S.view === 'recebimentos' ? openInc(null) : openEdit(null);
 $('q').oninput = e => { S.q = e.target.value; renderGastos(); };
 $('selbtn').onclick = () => { S.selecting = !S.selecting; S.sel.clear(); renderGastos(); };
 $('selDone').onclick = () => { S.selecting = false; S.sel.clear(); renderGastos(); };
