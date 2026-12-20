@@ -370,6 +370,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     <div class="chips" id="sChips"></div>
     <div class="people" id="sPeople"></div>
     <div class="sumline" id="sMine"></div>
+    <p class="muted" id="sNote" hidden style="font-size:13px;margin:10px 0 0"></p>
     <p class="err" id="sErr" hidden></p>
   </div>
   <div class="sf"><button type="button" class="btn danger" id="sRemove">Remover divisão</button><span></span></div>
@@ -444,7 +445,8 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
       <label class="field"><span>Cartão ou conta</span><input id="rSrc" list="srcs" placeholder="Opcional"></label>
       <p class="err" id="rErr" hidden></p>
     </div>
-    <div class="sf"><button type="button" class="btn danger" id="rDel">Não é recorrente</button><span></span></div>
+    <div id="rSplitInfo" class="sumline" hidden style="margin:0 20px"></div>
+    <div class="sf"><button type="button" class="btn danger" id="rDel">Não é recorrente</button><button type="button" class="btn" id="rSplit">Dividir</button></div>
   </form>
 </dialog>
 
@@ -1031,6 +1033,27 @@ function recurring(){
   for (const r of saved) if (r.status !== 'ignored') out.push({...r, auto: false});
   return out.sort((a,b) => (a.day||0) - (b.day||0));
 }
+// divisão que um recorrente aplica a um gasto que corresponde a ele
+const recKey = r => r.key || P.key(r.name);
+function recSplitFor(t){
+  if (!t || t.split || t.parc || !(t.amount > 0)) return null;
+  const k = P.key(t.desc);
+  const r = [...S.rec.values()].find(r => r.status !== 'ignored' && r.split && r.split.people && r.split.people.length && recKey(r) === k && t.date >= (r.split.from || ''));
+  if (!r) return null;
+  const sp = r.split, names = sp.people.map(p => p.n);
+  let vs = sp.mode === 'custom' ? sp.people.map(p => Math.round((p.v || 0) * t.amount / (r.amount || t.amount))) : shareEqual(t.amount, names, sp.me !== false);
+  if (vs.reduce((a,b) => a + b, 0) > t.amount) vs = shareEqual(t.amount, names, sp.me !== false);
+  return {mode: sp.mode === 'custom' && t.amount === r.amount ? 'custom' : sp.mode, me: sp.me !== false, people: names.map((n,i) => ({n, v: vs[i], paid: false})), rec: r.id};
+}
+async function applyRecSplit(r){
+  let n = 0;
+  for (const t of txs()) {
+    if (t.split || t.parc || recKey(r) !== P.key(t.desc) || t.date < r.split.from) continue;
+    const sp = recSplitFor(t);
+    if (sp) { await save({...t, split: sp}); n++; }
+  }
+  return n;
+}
 // gasto do mês que corresponde ao recorrente
 const recHit = (r, X) => txs().find(t => t.date.startsWith(X) && !t.parc && P.key(t.desc) === (r.key || P.key(r.name)));
 
@@ -1084,9 +1107,10 @@ function renderMensais(){
         const c = cat(r.category);
         const hit = recHit(r, X);
         const st = hit ? `cobrado em ${dShort(hit.date)}` : (r.day ? `previsto para o dia ${r.day}` : 'previsto');
+        const rsp = r.split && r.split.people && r.split.people.length ? r.split : null;
         return `<button class="mi" ${r.auto ? `data-rec-auto="${esc(r.key)}"` : `data-rec="${esc(r.id)}"`}><span class="ic" style="background:${c.c}">${esc(c.n[0])}</span>
-          <span class="t"><b>${esc(r.name)}${r.auto ? '<span class="tag">encontrado</span>' : ''}</b><span>${esc(c.n)} · ${esc(st)}</span></span>
-          <span class="a">${fmt(r.amount)}<span>por mês</span></span></button>`;
+          <span class="t"><b>${esc(r.name)}${r.auto ? '<span class="tag">encontrado</span>' : ''}${rsp ? `<span class="pill b">${esc(rsp.people.map(p => p.n).join(', '))}</span>` : ''}</b><span>${esc(c.n)} · ${esc(st)}</span></span>
+          <span class="a">${fmt(r.amount)}<span>${rsp ? 'sua parte ' + fmt(r.amount - rsp.people.reduce((a,p) => a + (p.v || 0), 0)) : 'por mês'}</span></span></button>`;
       }).join('') || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum ainda. Gastos que se repetem por dois meses, como assinaturas, aparecem aqui sozinhos.</p>`}
     </div>`;
 }
@@ -1102,6 +1126,10 @@ function openRec(r){
   recCatTouched = false;
   $('rSrc').value = r ? (r.source || '') : '';
   $('rDel').hidden = !r;
+  const sp = r && r.split && r.split.people && r.split.people.length ? r.split : null;
+  $('rSplitInfo').hidden = !sp;
+  if (sp) $('rSplitInfo').innerHTML = `<span>Dividido com ${esc(sp.people.map(p => p.n).join(', '))}</span><span>sua parte ${fmt(r.amount - sp.people.reduce((a,p) => a + (p.v || 0), 0))}</span>`;
+  $('rSplit').textContent = sp ? 'Editar divisão' : 'Dividir';
   $('rDel').textContent = r && !r.key ? 'Excluir' : 'Não é recorrente';
   $('rErr').hidden = true;
   $('dRec').showModal();
@@ -1719,6 +1747,7 @@ async function saveImport(){
     let d = r.date;
     if (useM) { const [y,m] = ref.split('-').map(Number); const last = new Date(y, m, 0).getDate(); d = `${ref}-${pad(Math.min(+r.date.slice(8,10), last))}`; }
     const t = {id: uid(), date: d, desc: r.desc, amount: r.amount, category: r.cat, source: src || undefined, parc: r.parc || undefined, fid: r.fid || undefined, purchaseDate: r.date !== d ? r.date : undefined, importId: impId, createdAt: now + done};
+    const rs = recSplitFor(t); if (rs) t.split = rs;
     try { await save(t); } catch (e) { fail++; if (e && e.code === 'quota_exceeded') { saveErr(e); break; } }
     done++;
     prog.firstElementChild.style.width = (done/on.length*100) + '%';
@@ -1782,12 +1811,27 @@ function shareEqual(amt, names, me){
 }
 
 // ===== Divisão =====
-function openSplit(ids){
+function openSplit(ids, rec){
+  if (rec) {
+    const sp = rec.split || null;
+    S.split = {ids: [], rec, mode: sp ? sp.mode : 'equal', me: sp ? sp.me !== false : true,
+      names: sp ? sp.people.map(p => p.n) : [], custom: sp ? Object.fromEntries(sp.people.map(p => [p.n, p.v])) : {}};
+    $('dSplitT').textContent = 'Dividir recorrente';
+    $('sRemove').hidden = !sp;
+    $('sMode').querySelector('[data-m=custom]').hidden = false;
+    $('sErr').hidden = true; $('sName').value = '';
+    $('sNote').hidden = false;
+    $('sNote').textContent = `A partir de ${MONTHS[+today().slice(5,7) - 1]}, cada cobrança de ${rec.name} entra dividida assim. Gastos que você já dividiu não mudam.`;
+    renderSplitSheet();
+    $('dSplit').showModal();
+    return;
+  }
+  $('sNote').hidden = true;
   const ts = ids.map(id => S.map.get(id)).filter(Boolean);
   if (!ts.length) return;
   const one = ts.length === 1 ? ts[0] : null;
   const sp = one && one.split ? one.split : null;
-  S.split = {ids: ts.map(t => t.id), mode: sp ? sp.mode : 'equal', me: sp ? sp.me !== false : true,
+  S.split = {ids: ts.map(t => t.id), rec: null, mode: sp ? sp.mode : 'equal', me: sp ? sp.me !== false : true,
     names: sp ? sp.people.map(p => p.n) : [], custom: sp ? Object.fromEntries(sp.people.map(p => [p.n, p.v])) : {}};
   $('dSplitT').textContent = ts.length > 1 ? `Dividir ${ts.length} gastos` : 'Dividir gasto';
   $('sRemove').hidden = !ts.some(t => people(t).length);
@@ -1797,10 +1841,10 @@ function openSplit(ids){
   renderSplitSheet();
   $('dSplit').showModal();
 }
-function splitTotal(){ return S.split.ids.reduce((s,id) => s + (S.map.get(id)?.amount || 0), 0); }
+function splitTotal(){ return S.split.rec ? S.split.rec.amount : S.split.ids.reduce((s,id) => s + (S.map.get(id)?.amount || 0), 0); }
 function renderSplitSheet(){
   const Sp = S.split, tot = splitTotal(), n = Sp.ids.length;
-  $('sHead').innerHTML = n > 1 ? `<span>${n} gastos</span><span>${fmt(tot)}</span>` : `<span>${esc(S.map.get(Sp.ids[0]).desc)}</span><span>${fmt(tot)}</span>`;
+  $('sHead').innerHTML = Sp.rec ? `<span>${esc(Sp.rec.name)}</span><span>${fmt(tot)} por mês</span>` : n > 1 ? `<span>${n} gastos</span><span>${fmt(tot)}</span>` : `<span>${esc(S.map.get(Sp.ids[0]).desc)}</span><span>${fmt(tot)}</span>`;
   $('sMe').checked = Sp.me;
   for (const b of $('sMode').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.m === Sp.mode);
   const used = new Set(Sp.names.map(x => P.norm(x)));
@@ -1818,8 +1862,7 @@ function renderSplitSheet(){
 // valores por pessoa: total e por gasto
 function currentShares(){
   const Sp = S.split;
-  const per = Sp.ids.map(id => {
-    const t = S.map.get(id);
+  const per = (Sp.rec ? [Sp.rec] : Sp.ids.map(id => S.map.get(id))).map(t => {
     if (Sp.mode === 'custom') return Sp.names.map(x => Sp.custom[x] || 0);
     return shareEqual(t.amount, Sp.names, Sp.me);
   });
@@ -1840,6 +1883,18 @@ async function saveSplit(){
   const Sp = S.split;
   if (!Sp.names.length) { $('sErr').textContent = 'Adicione pelo menos uma pessoa.'; $('sErr').hidden = false; return; }
   const {per} = currentShares();
+  if (Sp.rec) {
+    if (per[0].reduce((s,v) => s + v, 0) > Sp.rec.amount) { $('sErr').textContent = 'A soma das partes passa do valor do recorrente.'; $('sErr').hidden = false; return; }
+    $('dSplit').close();
+    const r = {...Sp.rec, split: {mode: Sp.mode, me: Sp.me, people: Sp.names.map((x,i) => ({n: x, v: per[0][i]})), from: today().slice(0,7) + '-01'}};
+    if (!r.id) r.id = uid();
+    if (!r.createdAt) r.createdAt = Date.now();
+    r.status = 'active'; delete r.auto; delete r.seen;
+    let n = 0;
+    try { await saveRec(r); n = await applyRecSplit(r); toast(n ? `Recorrente dividido. ${n} cobrança${n > 1 ? 's' : ''} deste mês também.` : 'Recorrente dividido.'); } catch (e) { saveErr(e); }
+    render();
+    return;
+  }
   for (let k = 0; k < Sp.ids.length; k++) {
     const t = S.map.get(Sp.ids[k]);
     if (per[k].reduce((s,v) => s + v, 0) > t.amount) { $('sErr').textContent = 'A soma das partes passa do valor do gasto.'; $('sErr').hidden = false; return; }
@@ -1859,6 +1914,7 @@ async function saveSplit(){
 }
 async function removeSplit(){
   const Sp = S.split; $('dSplit').close();
+  if (Sp.rec) { try { const r = {...Sp.rec}; delete r.split; await saveRec(r); toast('O recorrente não é mais dividido. Os gastos já divididos continuam como estão.'); } catch (e) { saveErr(e); } render(); return; }
   try { for (const id of Sp.ids) { const t = {...S.map.get(id)}; delete t.split; await save(t); } } catch (e) { saveErr(e); }
   render();
 }
@@ -1925,6 +1981,7 @@ $('fEdit').onsubmit = async e => {
   e.preventDefault();
   const t = readEdit(); if (!t) return;
   $('dEdit').close();
+  if (!S.editId) { const rs = recSplitFor(t); if (rs) t.split = rs; }
   try { await save(t); toast(S.editId ? 'Gasto atualizado.' : 'Gasto salvo.'); } catch (er) { saveErr(er); }
   if (!t.date.startsWith(S.month)) S.month = t.date.slice(0,7);
   render();
@@ -1943,20 +2000,32 @@ $('eSplit').onclick = async () => {
 let recCatTouched = false;
 $('rCat').onchange = () => { recCatTouched = true; };
 $('rName').oninput = () => { if (!recEdit && !recCatTouched) { const g = P.guess($('rName').value, learned()); $('rCat').value = g === 'outros' ? 'moradia' : g; } };
-$('fRec').onsubmit = async e => {
-  e.preventDefault();
+function readRec(){
   const amt = P.money($('rAmt').value), name = $('rName').value.trim(), day = parseInt($('rDay').value, 10);
-  const bad = m => { $('rErr').textContent = m; $('rErr').hidden = false; };
+  const bad = m => { $('rErr').textContent = m; $('rErr').hidden = false; return null; };
   if (!amt || amt <= 0) return bad('Digite o valor por mês.');
   if (!name) return bad('Digite um nome.');
   if ($('rDay').value && !(day >= 1 && day <= 31)) return bad('O dia vai de 1 a 31.');
   const r = {...(recEdit && recEdit.id ? recEdit : {id: uid(), createdAt: Date.now()}), name, amount: amt, day: day || undefined, category: $('rCat').value, source: $('rSrc').value.trim() || undefined, status: 'active'};
   if (recEdit && recEdit.key) r.key = recEdit.key;
+  if (recEdit && recEdit.split) r.split = recEdit.split;
+  // valor mudou: a divisão igual acompanha; a por valores é ajustada na mesma proporção
+  if (r.split && recEdit && recEdit.amount && recEdit.amount !== amt) {
+    const sp = r.split, names = sp.people.map(p => p.n);
+    const vs = sp.mode === 'custom' ? sp.people.map(p => Math.round(p.v * amt / recEdit.amount)) : shareEqual(amt, names, sp.me !== false);
+    r.split = {...sp, people: names.map((n,i) => ({n, v: vs[i]}))};
+  }
   delete r.auto; delete r.seen;
+  return r;
+}
+$('fRec').onsubmit = async e => {
+  e.preventDefault();
+  const r = readRec(); if (!r) return;
   $('dRec').close();
   try { await saveRec(r); toast('Recorrente salvo.'); } catch (er) { saveErr(er); }
   render();
 };
+$('rSplit').onclick = () => { const r = readRec(); if (!r) return; $('dRec').close(); openSplit([], r); };
 $('rDel').onclick = async () => {
   const r = recEdit; $('dRec').close(); if (!r) return;
   try {

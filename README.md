@@ -8,7 +8,7 @@ Controle de gastos pessoal com visual minimalista, feito para o celular e para o
 - **Gastos:** lista do mês agrupada por dia, busca, categorias automáticas (aprende com as suas correções), edição, exclusão com desfazer.
 - **Importar fatura:** PDF (inclusive com senha), Excel (.xlsx, .xls), CSV, OFX e foto ou print. Os gastos passam por uma revisão antes de salvar; repetidos e pagamentos da fatura vêm desmarcados.
 - **Divisões:** divide gastos em partes iguais ou com valores diferentes, mostra quanto cada pessoa deve, marca como pago e copia um resumo para enviar.
-- **Mensais:** parcelamentos (parcela atual, quanto falta, mês final), assinaturas e contas recorrentes encontradas automaticamente e previsão dos próximos 6 meses.
+- **Mensais:** parcelamentos (parcela atual, quanto falta, mês final), assinaturas e contas recorrentes encontradas automaticamente, que também podem ser divididas (cada nova cobrança já entra dividida), e previsão dos próximos 6 meses.
 - **Carteira:** ações, FIIs, ETFs, BDRs, cripto e renda fixa (% do CDI, % da Selic, IPCA+, prefixado). Importa a planilha de posição da B3.
 
 ## Como os dados são tratados
