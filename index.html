@@ -750,7 +750,31 @@ const othersOf = t => people(t).reduce((s,p) => s + (p.v||0), 0);
 const mine = t => t.amount - othersOf(t);
 const pending = t => people(t).filter(p => !p.paid).reduce((s,p) => s + (p.v||0), 0);
 const txs = () => [...S.map.values()];
-const inMonth = m => txs().filter(t => t.date && t.date.startsWith(m));
+// recorrentes confirmados que não apareceram em nenhuma fatura do mês entram como gasto previsto do mês
+const monthOfTs = ms => { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
+const recStart = r => r.start || monthOfTs(r.createdAt);
+const recActive = r => r && r.status !== 'ignored' && r.amount > 0;
+const recSplitIn = (r, X) => r.split && r.split.people && r.split.people.length && X >= String(r.split.from || '').slice(0,7) ? r.split : null;
+const recMine = (r, X) => { const sp = recSplitIn(r, X || today().slice(0,7)); return r.amount - (sp ? sp.people.reduce((a,p) => a + (p.v || 0), 0) : 0); };
+function recCharges(X){
+  if (X > today().slice(0,7)) return [];
+  const out = [];
+  for (const r of S.rec.values()) {
+    if (!recActive(r) || X < recStart(r) || recHit(r, X)) continue;
+    const [y, mo] = X.split('-').map(Number), last = new Date(y, mo, 0).getDate();
+    const sp = recSplitIn(r, X), paidL = (r.paid && r.paid[X]) || [];
+    out.push({id: `vr:${r.id}:${X}`, virtual: true, recId: r.id, month: X, date: `${X}-${pad(Math.min(r.day || 1, last))}`, desc: r.name, amount: r.amount, category: r.category || 'outros', source: r.source,
+      split: sp ? {mode: sp.mode, me: sp.me !== false, people: sp.people.map(p => ({n: p.n, v: p.v || 0, paid: paidL.includes(p.n)}))} : undefined});
+  }
+  return out;
+}
+function allTx(){
+  const out = txs(), now = today().slice(0,7);
+  const starts = [...S.rec.values()].filter(recActive).map(recStart).filter(m => m <= now).sort();
+  if (starts.length) for (let m = starts[0], i = 0; m <= now && i < 120; m = addMonth(m, 1), i++) out.push(...recCharges(m));
+  return out;
+}
+const inMonth = m => txs().filter(t => t.date && t.date.startsWith(m)).concat(recCharges(m));
 
 function learned(){
   const L = {}, list = txs().sort((a,b) => (a.updatedAt||0) - (b.updatedAt||0));
@@ -933,7 +957,7 @@ function rowHTML(t){
   const ps = people(t);
   const sub = [c.n, t.source, t.parc ? 'parcela ' + t.parc : ''].filter(Boolean).join(' · ');
   const split = ps.length ? `<span>sua parte ${fmt(mine(t))}</span>` : '';
-  const pill = ps.length ? `<span class="pill b">${esc(ps.map(p => p.n).join(', '))}</span>` : '';
+  const pill = (t.virtual ? `<span class="tag">recorrente${t.date > today() ? ', previsto' : ''}</span>` : '') + (ps.length ? `<span class="pill b">${esc(ps.map(p => p.n).join(', '))}</span>` : '');
   return `<button class="row" data-id="${esc(t.id)}" aria-checked="${S.sel.has(t.id)}">
     <span class="chk" aria-hidden="true"></span>
     <span class="ic" style="background:${c.c}">${esc(c.n[0])}</span>
@@ -953,7 +977,7 @@ function renderSelbar(){
 function renderSplits(){
   const box = $('splits');
   const per = {};
-  for (const t of txs()) for (const p of people(t)) (per[p.n] ||= []).push({t, p});
+  for (const t of allTx()) for (const p of people(t)) (per[p.n] ||= []).push({t, p});
   const names = Object.keys(per).sort((a,b) => sumPend(per[b]) - sumPend(per[a]) || a.localeCompare(b));
   if (!names.length) {
     box.innerHTML = `<div class="card empty">
@@ -1043,7 +1067,8 @@ function recSplitFor(t){
   const sp = r.split, names = sp.people.map(p => p.n);
   let vs = sp.mode === 'custom' ? sp.people.map(p => Math.round((p.v || 0) * t.amount / (r.amount || t.amount))) : shareEqual(t.amount, names, sp.me !== false);
   if (vs.reduce((a,b) => a + b, 0) > t.amount) vs = shareEqual(t.amount, names, sp.me !== false);
-  return {mode: sp.mode === 'custom' && t.amount === r.amount ? 'custom' : sp.mode, me: sp.me !== false, people: names.map((n,i) => ({n, v: vs[i], paid: false})), rec: r.id};
+  const paidL = (r.paid && r.paid[t.date.slice(0,7)]) || [];
+  return {mode: sp.mode === 'custom' && t.amount === r.amount ? 'custom' : sp.mode, me: sp.me !== false, people: names.map((n,i) => ({n, v: vs[i], paid: paidL.includes(n)})), rec: r.id};
 }
 async function applyRecSplit(r){
   let n = 0;
@@ -1065,10 +1090,10 @@ function renderMensais(){
   const active = ins.filter(I => mDiff(X, I.end) >= 0).sort((a,b) => a.end.localeCompare(b.end));
   const done = ins.length - active.length;
   const months = [...Array(6).keys()].map(i => addMonth(X, i));
-  const recTotal = recs.reduce((s,r) => s + (r.amount||0), 0);
-  const per = months.map(m => ins.reduce((s,I) => s + (instIn(I, m) ? I.amount : 0), 0) + recTotal);
+  const recTotal = recs.reduce((s,r) => s + recMine(r, X), 0);
+  const per = months.map(m => ins.reduce((s,I) => s + (instIn(I, m) ? I.my : 0), 0) + recs.reduce((s,r) => s + recMine(r, m), 0));
   const mx = Math.max(...per, 1);
-  const instNow = ins.reduce((s,I) => s + (instIn(I, X) ? I.amount : 0), 0);
+  const instNow = ins.reduce((s,I) => s + (instIn(I, X) ? I.my : 0), 0);
 
   if (!ins.length && !recs.length) {
     box.innerHTML = `<div class="card empty">
@@ -1080,7 +1105,7 @@ function renderMensais(){
   }
 
   box.innerHTML = `<div class="card">
-      <p class="eyebrow">Já comprometido em ${esc(mLong(X))}</p>
+      <p class="eyebrow">Sua parte já comprometida em ${esc(mLong(X))}</p>
       <div class="big">${fmt(per[0])}</div>
       <div class="kv">
         <div><b>${fmt(instNow)}</b><span>Parcelas do mês</span></div>
@@ -1106,11 +1131,11 @@ function renderMensais(){
       ${recs.map(r => {
         const c = cat(r.category);
         const hit = recHit(r, X);
-        const st = hit ? `cobrado em ${dShort(hit.date)}` : (r.day ? `previsto para o dia ${r.day}` : 'previsto');
-        const rsp = r.split && r.split.people && r.split.people.length ? r.split : null;
+        const st = hit ? `cobrado em ${dShort(hit.date)}` : r.auto ? (r.day ? `previsto para o dia ${r.day}` : 'previsto') : (X < recStart(r) ? 'começa depois' : `fora da fatura, conta nos gastos${r.day ? ' · dia ' + r.day : ''}`);
+        const rsp = recSplitIn(r, X);
         return `<button class="mi" ${r.auto ? `data-rec-auto="${esc(r.key)}"` : `data-rec="${esc(r.id)}"`}><span class="ic" style="background:${c.c}">${esc(c.n[0])}</span>
           <span class="t"><b>${esc(r.name)}${r.auto ? '<span class="tag">encontrado</span>' : ''}${rsp ? `<span class="pill b">${esc(rsp.people.map(p => p.n).join(', '))}</span>` : ''}</b><span>${esc(c.n)} · ${esc(st)}</span></span>
-          <span class="a">${fmt(r.amount)}<span>${rsp ? 'sua parte ' + fmt(r.amount - rsp.people.reduce((a,p) => a + (p.v || 0), 0)) : 'por mês'}</span></span></button>`;
+          <span class="a">${fmt(rsp ? recMine(r, X) : r.amount)}<span>${rsp ? 'sua parte de ' + fmt(r.amount) : 'por mês'}</span></span></button>`;
       }).join('') || `<p class="muted" style="padding:0 20px 18px;margin:0;font-size:14px">Nenhum ainda. Gastos que se repetem por dois meses, como assinaturas, aparecem aqui sozinhos.</p>`}
     </div>`;
 }
@@ -1486,9 +1511,9 @@ function renderInicio(){
   for (const t of list) if (mine(t) > 0) by[t.category || 'outros'] = (by[t.category || 'outros'] || 0) + mine(t);
   const top = Object.entries(by).sort((a,b) => b[1] - a[1]);
   const sum = top.reduce((s,r) => s + r[1], 0) || 1;
-  const recv = txs().reduce((s,t) => s + pending(t), 0);
+  const recv = allTx().reduce((s,t) => s + pending(t), 0);
   const recs = recurring(), ins = installments();
-  const committed = ins.reduce((s,I) => s + (instIn(I, X) ? I.amount : 0), 0) + recs.reduce((s,r) => s + (r.amount || 0), 0);
+  const committed = ins.reduce((s,I) => s + (instIn(I, X) ? I.my : 0), 0) + recs.reduce((s,r) => s + recMine(r, X), 0);
   const pf = portfolio();
   const m = mkt();
   const qAt = m.quotesAt ? new Date(m.quotesAt).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : null;
@@ -1965,6 +1990,10 @@ document.addEventListener('click', e => {
   const ra = e.target.closest('[data-rec-auto]'); if (ra) { const r = recurring().find(x => x.auto && x.key === ra.dataset.recAuto); if (r) openRec(r); return; }
   const rr = e.target.closest('[data-rec]'); if (rr) { const r = S.rec.get(rr.dataset.rec); if (r) openRec({...r}); return; }
   const row = e.target.closest('.row[data-id]');
+  if (row && row.dataset.id.startsWith('vr:')) {
+    if (S.selecting) { toast('Recorrentes que não vieram na fatura são editados na aba Mensais.'); return; }
+    const r = S.rec.get(row.dataset.id.split(':')[1]); if (r) openRec({...r}); return;
+  }
   if (row) {
     const id = row.dataset.id;
     if (S.selecting) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); row.setAttribute('aria-checked', S.sel.has(id)); renderSelbar(); }
@@ -2076,20 +2105,37 @@ $('sPeople').addEventListener('focusout', () => setTimeout(renderSplitSheet, 0))
 $('sSave').onclick = saveSplit;
 $('sRemove').onclick = removeSplit;
 
+// pago/não pago de um recorrente previsto fica guardado no próprio recorrente, por mês
+function recWithPaid(r, X, n, val){
+  const paid = {...(r.paid || {})}, l = new Set(paid[X] || []);
+  if (val) l.add(n); else l.delete(n);
+  paid[X] = [...l];
+  return {...r, paid};
+}
 async function togglePaid(id, n){
+  if (id.startsWith('vr:')) {
+    const [, rid, X] = id.split(':'); const r = S.rec.get(rid); if (!r) return;
+    const on = ((r.paid && r.paid[X]) || []).includes(n);
+    try { await saveRec(recWithPaid(r, X, n, !on)); } catch (e) { saveErr(e); }
+    return render();
+  }
   const t = S.map.get(id); if (!t) return;
   const c = {...t, split: {...t.split, people: people(t).map(p => p.n === n ? {...p, paid: !p.paid} : p)}};
   try { await save(c); } catch (e) { saveErr(e); }
   render();
 }
 async function payAll(n){
-  const list = txs().filter(t => people(t).some(p => p.n === n && !p.paid));
-  try { for (const t of list) await save({...t, split: {...t.split, people: people(t).map(p => p.n === n ? {...p, paid: true} : p)}}); } catch (e) { saveErr(e); }
+  const items = allTx().filter(t => people(t).some(p => p.n === n && !p.paid));
+  const real = items.filter(t => !t.virtual), oldRecs = new Map();
+  try {
+    for (const t of real) await save({...t, split: {...t.split, people: people(t).map(p => p.n === n ? {...p, paid: true} : p)}});
+    for (const t of items.filter(t => t.virtual)) { const r = S.rec.get(t.recId); if (!r) continue; if (!oldRecs.has(r.id)) oldRecs.set(r.id, {...r}); await saveRec(recWithPaid(r, t.month, n, true)); }
+  } catch (e) { saveErr(e); }
   render();
-  toast(`Tudo de ${n} marcado como pago.`, async () => { try { for (const t of list) await save({...t}); } catch (e) { saveErr(e); } render(); });
+  toast(`Tudo de ${n} marcado como pago.`, async () => { try { for (const t of real) await save({...t}); for (const r of oldRecs.values()) await saveRec({...r}); } catch (e) { saveErr(e); } render(); });
 }
 function copySummary(n, btn){
-  const items = txs().flatMap(t => people(t).filter(p => p.n === n && !p.paid).map(p => ({t, p}))).sort((a,b) => a.t.date.localeCompare(b.t.date));
+  const items = allTx().flatMap(t => people(t).filter(p => p.n === n && !p.paid).map(p => ({t, p}))).sort((a,b) => a.t.date.localeCompare(b.t.date));
   const first = n.split(' ')[0];
   const text = items.length
     ? `Oi, ${first}! Segue o resumo dos gastos que dividimos:\n` + items.map(({t,p}) => `• ${dShort(t.date)} ${t.desc}: ${fmt(p.v)}`).join('\n') + `\nTotal: ${fmt(items.reduce((s,i) => s + i.p.v, 0))}`
