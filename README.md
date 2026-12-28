@@ -26,7 +26,7 @@ Abra o `index.html` num navegador. Fora do Claude, funcionam os gastos, a import
 
 ## Como ativar o login
 
-O login usa o Firebase e funciona no plano gratuito. Enquanto `FIREBASE` for `null` no `index.html`, a página abre sem login.
+O login usa o Firebase e funciona no plano gratuito. A constante `FIREBASE` do `index.html` aponta para o projeto deste app; para usar o seu, troque os valores. Com `null`, a página abre sem login.
 
 1. Crie um projeto em [console.firebase.google.com](https://console.firebase.google.com).
 2. Em **Authentication**, ative os provedores **E-mail/senha** e **Google**.
