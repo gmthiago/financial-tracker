@@ -523,6 +523,12 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sb">
     <div class="sumline"><span id="aMail" style="overflow-wrap:anywhere"></span></div>
     <div id="aVerify" hidden><p class="muted" style="font-size:14px;margin:12px 0 0">Seu e-mail ainda não foi confirmado. Confirme para garantir que você consegue recuperar a senha.</p><button type="button" class="btn plain" id="aResend">Reenviar a confirmação</button></div>
+    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn" id="aSaveFile">Baixar uma cópia</button>
+      <button type="button" class="btn" id="aLoadFile">Restaurar de um arquivo</button>
+      <input type="file" id="aFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="muted" style="font-size:13px;margin:8px 0 0">A cópia guarda todos os seus registros. Restaurar só acrescenta o que falta na conta e não altera o que já está nela.</p>
     <p class="okmsg" id="aOk" role="status" hidden></p>
     <form id="aDelBox" hidden style="margin-top:16px">
       <p style="margin:0 0 12px">Isso apaga a conta e tudo o que está nela: gastos, recebimentos, divisões, mensais e carteira. Não dá para desfazer.</p>
@@ -1083,6 +1089,7 @@ function authMsg(e){
     'auth/operation-not-allowed': 'Esse tipo de login ainda não está ativado neste site.',
     'auth/unauthorized-domain': 'Este endereço ainda não está autorizado para login.',
     'auth/user-mismatch': 'Essa é outra conta. Confirme com a mesma conta em que você entrou.',
+    'arquivo': 'Esse arquivo não é uma cópia de dados do Finanças.',
     'offline': 'Sem conexão agora. Tente de novo em instantes.',
   }[c] || 'Não deu certo agora. Tente de novo em instantes.';
 }
@@ -1168,15 +1175,25 @@ function offerMove(){
   $('moveT').textContent = n === 1 ? 'Há 1 registro salvo só neste navegador, de antes do login.' : `Há ${n} registros salvos só neste navegador, de antes do login.`;
 }
 $('moveNo').onclick = () => { lsPut(LSNOMOVE + A.uid, '1'); $('move').hidden = true; };
+// grava na conta só o que ainda não está nela; devolve quantos registros entraram
+async function addToAccount(data){
+  const ops = [];
+  let added = 0;
+  for (const k of COLS.filter(k => k !== 'mercado')) {
+    if (!data[k].length) continue;
+    const have = new Set((await userCol(k).get({source: 'server'})).docs.map(d => d.id));
+    for (const r of data[k]) if (!have.has(r.id)) { have.add(r.id); ops.push([userCol(k).doc(r.id), clean(r)]); added++; }
+  }
+  const mk = userCol('mercado').doc('atual');
+  if (data.mercado && !(await mk.get({source: 'server'})).exists) ops.push([mk, clean(data.mercado)]);
+  for (let i = 0; i < ops.length; i += 400) { const b = A.db.batch(); ops.slice(i, i + 400).forEach(([d, v]) => b.set(d, v)); await b.commit(); }
+  return added;
+}
 $('moveGo').onclick = async () => {
   $('moveGo').disabled = $('moveNo').disabled = true;
   try {
     await net(async () => {
-      const ops = Object.entries(localData()).flatMap(([k, l]) => l.map(r => [userCol(k).doc(r.id), clean(r)]));
-      const n = ops.length;
-      const mk = userCol('mercado').doc('atual'), m = JSON.parse(lsGet(LSM) || 'null');
-      if (m && !(await mk.get()).exists) ops.push([mk, clean(m)]);
-      for (let i = 0; i < ops.length; i += 400) { const b = A.db.batch(); ops.slice(i, i + 400).forEach(([d, v]) => b.set(d, v)); await b.commit(); }
+      const n = await addToAccount({...localData(), mercado: JSON.parse(lsGet(LSM) || 'null')});
       // só sai do navegador depois que o servidor confirmou tudo
       for (const k of [LS, LSR, LSN, LSI, LSM]) lsPut(k, null);
       toast(n === 1 ? '1 registro agora está na sua conta.' : `${n} registros agora estão na sua conta.`);
@@ -1184,6 +1201,47 @@ $('moveGo').onclick = async () => {
     $('move').hidden = true;
   } catch (e) { console.error(e); saveErr(e); }
   $('moveGo').disabled = $('moveNo').disabled = false;
+};
+
+// ----- cópia dos dados em arquivo -----
+const plain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+function readBackup(text){
+  let d; try { d = JSON.parse(text); } catch { return null; }
+  if (!plain(d) || d.app !== 'financas') return null;
+  const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v), isNum = v => typeof v === 'number' && isFinite(v);
+  const rows = (k, ok) => (Array.isArray(d[k]) ? d[k] : []).filter(r => plain(r) && typeof r.id === 'string' && /^[\w.:-]{1,200}$/.test(r.id) && ok(r));
+  return {
+    gastos: rows('gastos', r => isNum(r.amount) && isDate(r.date) && typeof r.desc === 'string'),
+    recorrentes: rows('recorrentes', r => isNum(r.amount) && typeof r.name === 'string'),
+    recebimentos: rows('recebimentos', r => isNum(r.amount) && isDate(r.date)),
+    investimentos: rows('investimentos', r => typeof r.kind === 'string'),
+    mercado: plain(d.mercado) ? d.mercado : null,
+  };
+}
+$('aSaveFile').onclick = () => authRun('aErr', ['aSaveFile', 'aLoadFile'], () => net(async () => {
+  const out = {app: 'financas', versao: 1, exportadoEm: today()};
+  for (const k of COLS) {
+    const docs = (await userCol(k).get({source: 'server'})).docs;
+    out[k] = k === 'mercado' ? (docs[0] ? docs[0].data() : null) : docs.map(d => ({...d.data(), id: d.id}));
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type: 'application/json'}));
+  a.download = `financas-${today()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}));
+$('aLoadFile').onclick = () => $('aFile').click();
+$('aFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('aOk').hidden = true;
+  authRun('aErr', ['aSaveFile', 'aLoadFile', 'aOut', 'aDel'], () => net(async () => {
+    const d = readBackup(await f.text());
+    if (!d) throw {code: 'arquivo'};
+    const total = COLS.reduce((s, k) => s + (Array.isArray(d[k]) ? d[k].length : 0), 0), n = await addToAccount(d);
+    $('aOk').textContent = n ? `${n} registro${n > 1 ? 's' : ''} restaurado${n > 1 ? 's' : ''}.` + (total > n ? ` Os outros ${total - n} já estavam na conta.` : '') : 'Tudo o que está no arquivo já estava na conta.';
+    $('aOk').hidden = false;
+  }));
 };
 
 // ===== Render =====
