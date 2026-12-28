@@ -5,5 +5,27 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // o que uma pessoa deve para outra: grava quem dividiu; lê quem dividiu e o dono do e-mail, se confirmado
+    match /dividas/{id} {
+      function confirmado() {
+        return request.auth != null && request.auth.token.email_verified == true;
+      }
+      function valida(d) {
+        return d.keys().hasOnly(['de', 'deEmail', 'deNome', 'para', 'total', 'qtd', 'itens'])
+          && d.de == request.auth.uid
+          && d.deEmail == request.auth.token.email
+          && d.deNome is string && d.deNome.size() <= 100
+          && d.para is string && d.para == d.para.lower() && d.para.size() <= 254
+          && d.total is number && d.qtd is number
+          && d.itens is list && d.itens.size() <= 300;
+      }
+      allow read: if request.auth != null && resource.data.de == request.auth.uid;
+      allow read: if confirmado() && resource.data.para == request.auth.token.email.lower();
+      allow create, update: if confirmado()
+        && id.matches(request.auth.uid + '__[A-Za-z0-9_-]+')
+        && valida(request.resource.data);
+      allow delete: if request.auth != null && resource.data.de == request.auth.uid;
+    }
   }
 }
