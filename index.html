@@ -185,21 +185,63 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
 .progress i{display:block;height:100%;background:var(--blue);width:0;transition:width .2s}
 .muted{color:var(--sec)}
 .err{color:var(--red);font-size:14px;margin:10px 0 0}
+.topr{display:flex;align-items:center;gap:8px}
+.acc{border:0;background:var(--fill);border-radius:999px;min-width:44px;height:44px;padding:0 14px;font-weight:600;font-size:15px}
+.acc:hover{background:var(--card)}
+.move{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:14px 20px}
+.move p{flex:1 1 260px;margin:0;font-size:15px}
+.gate{min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+.gate .in{width:min(400px,100%)}
+.gate h1{text-align:center}
+.gate .sub{text-align:center;margin:8px 0 24px}
+.gate .card{padding:24px 20px}
+.gate .btn{width:100%}
+.gate .or{display:flex;align-items:center;gap:12px;color:var(--sec);font-size:13px;margin:16px 0}
+.gate .or::before,.gate .or::after{content:"";flex:1;border-top:.5px solid var(--line)}
+.gate .links{display:flex;flex-direction:column;align-items:center;margin-top:12px}
+.gate .links .btn{width:auto;font-weight:500}
+.okmsg{color:var(--green);font-size:14px;margin:10px 0 0}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<!-- LOGIN (só fora do Claude, com o Firebase configurado) -->
+<main class="gate" id="gate" hidden>
+  <div class="in">
+    <h1>Finanças</h1>
+    <p class="sub" id="gSub">Carregando…</p>
+    <div class="card" id="gCard" hidden>
+      <form id="gForm">
+        <label class="field"><span>E-mail</span><input id="gMail" type="email" autocomplete="username" inputmode="email" autocapitalize="none" required></label>
+        <label class="field" id="gPassBox"><span id="gPassL">Senha</span><input id="gPass" type="password" autocomplete="current-password"></label>
+        <button class="btn pri" id="gGo">Entrar</button>
+        <p class="err" id="gErr" role="alert" hidden></p>
+        <p class="okmsg" id="gOk" role="status" hidden></p>
+      </form>
+      <div id="gGoogleBox"><div class="or">ou</div><button type="button" class="btn" id="gGoogle">Entrar com Google</button></div>
+      <div class="links">
+        <button type="button" class="btn plain" id="gSwap">Criar uma conta</button>
+        <button type="button" class="btn plain" id="gForgot">Esqueci a senha</button>
+      </div>
+    </div>
+    <div class="links"><button type="button" class="btn plain" id="gRetry" hidden>Tentar de novo</button><button type="button" class="btn plain" id="gLocal" hidden>Usar sem conta neste navegador</button></div>
+  </div>
+</main>
+
 <div class="wrap" id="app">
   <header class="top">
     <div>
       <h1>Finanças</h1>
       <p class="sub" id="status">Carregando seus dados…</p>
     </div>
+    <div class="topr">
     <div class="month" role="group" aria-label="Mês">
       <button id="prev" aria-label="Mês anterior"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 2 8l6 6"/></svg></button>
       <b id="mlabel">—</b>
       <button id="next" aria-label="Próximo mês"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 6 6-6 6"/></svg></button>
+    </div>
+    <button class="acc" id="acc" hidden></button>
     </div>
   </header>
 
@@ -218,6 +260,11 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   </div>
 
   <div id="banner" class="banner" hidden></div>
+  <div id="move" class="card move" hidden>
+    <p id="moveT"></p>
+    <button class="btn plain" id="moveNo">Agora não</button>
+    <button class="btn pri" id="moveGo">Trazer para a conta</button>
+  </div>
 
   <!-- INICIO -->
   <section id="v-inicio">
@@ -469,6 +516,22 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     <div id="rSplitInfo" class="sumline" hidden style="margin:0 20px"></div>
     <div class="sf"><button type="button" class="btn danger" id="rDel">Não é recorrente</button><button type="button" class="btn" id="rSplit">Dividir</button></div>
   </form>
+</dialog>
+
+<dialog id="dAcc" aria-labelledby="dAccT">
+  <div class="sh"><span style="width:80px"></span><h2 id="dAccT">Sua conta</h2><button type="button" class="btn plain" data-close style="font-weight:700">OK</button></div>
+  <div class="sb">
+    <div class="sumline"><span id="aMail" style="overflow-wrap:anywhere"></span></div>
+    <div id="aVerify" hidden><p class="muted" style="font-size:14px;margin:12px 0 0">Seu e-mail ainda não foi confirmado. Confirme para garantir que você consegue recuperar a senha.</p><button type="button" class="btn plain" id="aResend">Reenviar a confirmação</button></div>
+    <p class="okmsg" id="aOk" role="status" hidden></p>
+    <form id="aDelBox" hidden style="margin-top:16px">
+      <p style="margin:0 0 12px">Isso apaga a conta e tudo o que está nela: gastos, recebimentos, divisões, mensais e carteira. Não dá para desfazer.</p>
+      <label class="field" id="aPassBox"><span>Digite sua senha para confirmar</span><input id="aPass" type="password" autocomplete="current-password"></label>
+      <button class="btn danger" id="aDelGo">Apagar a conta e os dados</button>
+    </form>
+    <p class="err" id="aErr" role="alert" hidden></p>
+  </div>
+  <div class="sf"><button type="button" class="btn danger" id="aDel">Excluir conta</button><button type="button" class="btn" id="aOut">Sair</button></div>
 </dialog>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button id="toastB" hidden>Desfazer</button></div>
@@ -803,6 +866,12 @@ function learned(){
   return L;
 }
 
+// ===== Login (fora do Claude) =====
+// Cole aqui o firebaseConfig do seu projeto (console do Firebase > Configurações do projeto > Seus apps).
+// Esses valores são públicos por natureza; quem protege os dados são as regras em firestore.rules.
+// Com null, a página continua sem login e salva só no navegador.
+const FIREBASE = null;
+
 // ===== Armazenamento =====
 const LS = 'financas.tx.v1';
 function lsLoad(){ try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch { return []; } }
@@ -857,57 +926,55 @@ async function remove(id){
   if (S.mode === 'cloud') await S.col.doc(id).delete(); else lsSave();
 }
 function saveErr(e){
-  const msg = e && e.code === 'quota_exceeded' ? 'O espaço de armazenamento acabou. Exclua alguns gastos antigos para salvar novos.' : 'Não consegui salvar agora. Tente de novo em instantes.';
+  const msg = e && e.code === 'offline' ? 'Você está sem internet, então isso não foi salvo. Tente de novo quando a conexão voltar.' : e && e.code === 'quota_exceeded' ? 'O espaço de armazenamento acabou. Exclua alguns gastos antigos para salvar novos.' : 'Não consegui salvar agora. Tente de novo em instantes.';
   toast(msg);
 }
 
 function setBanner(t){ $('banner').hidden = !t; $('banner').textContent = t || ''; }
 
+function bootLocal(){
+  S.mode = 'local';
+  for (const t of lsLoad()) S.map.set(t.id, t);
+  try { for (const r of JSON.parse(localStorage.getItem(LSR) || '[]')) S.rec.set(r.id, r); } catch {}
+  try { for (const r of JSON.parse(localStorage.getItem(LSN) || '[]')) S.inc.set(r.id, r); } catch {}
+  try { for (const r of JSON.parse(localStorage.getItem(LSI) || '[]')) S.inv.set(r.id, r); S.mkt = JSON.parse(localStorage.getItem(LSM) || 'null'); } catch {}
+  S.ready = true;
+  setBanner(A.auth ? 'Seus gastos estão sendo salvos só neste navegador. Entre na sua conta para guardar na nuvem e abrir em outros aparelhos.' : 'Seus gastos estão sendo salvos só neste navegador. Abra a página pelo Claude, com sua conta, para guardar na nuvem.');
+  render();
+}
+
 async function boot(){
-  const local = () => {
-    S.mode = 'local';
-    for (const t of lsLoad()) S.map.set(t.id, t);
-    try { for (const r of JSON.parse(localStorage.getItem(LSR) || '[]')) S.rec.set(r.id, r); } catch {}
-    try { for (const r of JSON.parse(localStorage.getItem(LSN) || '[]')) S.inc.set(r.id, r); } catch {}
-    try { for (const r of JSON.parse(localStorage.getItem(LSI) || '[]')) S.inv.set(r.id, r); S.mkt = JSON.parse(localStorage.getItem(LSM) || 'null'); } catch {}
-    S.ready = true;
-    setBanner('Seus gastos estão sendo salvos só neste navegador. Abra a página pelo Claude, com sua conta, para guardar na nuvem.');
-    render();
-  };
-  if (!window.claude || !window.claude.use) return local();
+  if (!window.claude || !window.claude.use) return FIREBASE ? bootSite() : bootLocal();
   let db = null, user = null;
   try { [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); } catch {}
   const id = user ? await user.id().catch(() => null) : null;
-  if (!db || !id) return local();
+  if (!db || !id) return bootLocal();
+  const lists = 'data/users/' + id + '/lists/';
+  connect({
+    gastos: db.collection('data/users/' + id),
+    recorrentes: db.collection(lists + 'recorrentes'),
+    recebimentos: db.collection(lists + 'recebimentos'),
+    investimentos: db.collection(lists + 'investimentos'),
+    mercado: db.collection(lists + 'mercado'),
+  });
+}
+
+function connect(cols){
   S.mode = 'cloud';
-  S.col = db.collection('data/users/' + id);
-  S.recCol = db.collection('data/users/' + id + '/lists/recorrentes');
-  S.recCol.onSnapshot(snap => {
-    const m = new Map();
-    for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); }
-    S.rec = m;
-    render();
-  }, () => {});
-  S.incCol = db.collection('data/users/' + id + '/lists/recebimentos');
-  S.incCol.onSnapshot(snap => {
-    const m = new Map();
-    for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); }
-    S.inc = m;
-    render();
-  }, () => {});
-  S.invCol = db.collection('data/users/' + id + '/lists/investimentos');
-  S.invCol.onSnapshot(snap => {
-    const m = new Map();
-    for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); }
-    S.inv = m;
-    if (S.view === 'carteira') render();
-  }, () => {});
-  S.mktDoc = db.collection('data/users/' + id + '/lists/mercado').doc('atual');
+  const docsOf = snap => { const m = new Map(); for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); } return m; };
+  S.col = cols.gastos;
+  S.recCol = cols.recorrentes;
+  S.recCol.onSnapshot(snap => { S.rec = docsOf(snap); render(); }, () => {});
+  S.incCol = cols.recebimentos;
+  S.incCol.onSnapshot(snap => { S.inc = docsOf(snap); render(); }, () => {});
+  S.invCol = cols.investimentos;
+  S.invCol.onSnapshot(snap => { S.inv = docsOf(snap); if (S.view === 'carteira') render(); }, () => {});
+  S.mktDoc = cols.mercado.doc('atual');
   S.mktDoc.onSnapshot(snap => { S.mkt = snap.exists ? {...snap.data()} : null; if (S.view === 'carteira') render(); }, () => {});
   let timer = setTimeout(() => setBanner('Não consegui alcançar seus dados ainda. Eles aparecem aqui assim que a conexão responder.'), 10000);
   S.col.onSnapshot(snap => {
-    const m = new Map();
-    for (const d of snap.docs) { const b = d.data(); if (b && b.amount != null) m.set(d.id, {...b, id: d.id}); }
+    const m = docsOf(snap);
+    for (const [k, t] of m) if (t.amount == null) m.delete(k);
     S.map = m;
     if (!snap.metadata.fromCache) { clearTimeout(timer); setBanner(''); S.ready = true; }
     else if (m.size) S.ready = true;
@@ -918,6 +985,199 @@ async function boot(){
     S.ready = true; render();
   });
 }
+
+// ===== Conta =====
+const A = {auth: null, db: null, uid: null, mode: 'in', busy: false};
+const LSNOACC = 'financas.semconta', LSNOMOVE = 'financas.naotrazer.';
+const COLS = ['gastos', 'recorrentes', 'recebimentos', 'investimentos', 'mercado'];
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsPut = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+const userCol = k => A.db.collection('users/' + A.uid + '/' + k);
+
+const FB_SDK = {
+  'firebase-app-compat.js': 'sha384-+qAK62g9QN3/svEPVxD7iHwif8nebCQV1sf/iTpd2MAi6+M44jT/dtvLhVKmWuwg',
+  'firebase-auth-compat.js': 'sha384-K+SxO5bp1Ly6lZn4IFTEJfX5qYj0HF1mKtpUWL7YolF8aUpkBaOIiYnzqd8CGtcT',
+  'firebase-firestore-compat.js': 'sha384-1D+psA9+eBh0sZb1dZzMtrc8jF+cpBwReO4zJHZjsV8DapiJu8UfYWk9i47mMDeo',
+};
+function loadFirebase(){
+  return Promise.all(Object.entries(FB_SDK).map(([f, sri]) => new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.async = false; sc.crossOrigin = 'anonymous'; sc.integrity = sri;
+    sc.src = 'https://cdn.jsdelivr.net/npm/firebase@13.5.1/' + f;
+    sc.onload = res; sc.onerror = () => rej(new Error(f));
+    document.head.appendChild(sc);
+  })));
+}
+
+async function bootSite(){
+  gate('load');
+  try {
+    await loadFirebase();
+    firebase.initializeApp(FIREBASE);
+    A.auth = firebase.auth(); A.db = firebase.firestore();
+  } catch (e) { console.error(e); return gate('fail'); }
+  A.auth.languageCode = 'pt-BR';
+  A.auth.onAuthStateChanged(u => {
+    // trocar de conta, sair ou entrar com a página já aberta recomeça do zero, sem nada da sessão anterior na memória
+    if (S.mode !== 'loading' && (u ? u.uid : null) !== A.uid) return location.reload();
+    if (u) {
+      if (A.uid) return;
+      A.uid = u.uid;
+      lsPut(LSNOACC, null);
+      gate(null); accButton(u); connect(Object.fromEntries(COLS.map(k => [k, needsNet(userCol(k))]))); offerMove();
+    } else if (lsGet(LSNOACC)) { gate(null); accButton(null); bootLocal(); }
+    else gate('in');
+  });
+}
+
+// sem internet o Firestore deixa a gravação esperando para sempre; aqui ela falha na hora e a pessoa é avisada
+const net = f => navigator.onLine === false ? Promise.reject({code: 'offline'}) : f();
+function needsNet(col){
+  return {
+    onSnapshot: (...a) => col.onSnapshot(...a),
+    doc: id => { const d = col.doc(id); return {onSnapshot: (...a) => d.onSnapshot(...a), set: v => net(() => d.set(v)), delete: () => net(() => d.delete())}; },
+  };
+}
+
+function gate(m){
+  $('gate').hidden = !m; $('app').hidden = !!m;
+  if (!m) return;
+  const form = ['in', 'up', 'reset'].includes(m);
+  if (form) A.mode = m;
+  $('gSub').textContent = {load: 'Carregando…', fail: 'Não consegui carregar o login. Confira sua conexão e tente de novo.', in: 'Entre para ver seus gastos.', up: 'Crie sua conta. Seus dados ficam visíveis só para você.', reset: 'Digite seu e-mail para receber o link de uma nova senha.'}[m];
+  $('gCard').hidden = !form;
+  $('gRetry').hidden = m !== 'fail';
+  $('gLocal').hidden = m !== 'in';
+  $('gErr').hidden = $('gOk').hidden = true;
+  $('gPassBox').hidden = m === 'reset';
+  $('gPass').autocomplete = m === 'up' ? 'new-password' : 'current-password';
+  $('gPassL').textContent = m === 'up' ? 'Senha (pelo menos 8 caracteres)' : 'Senha';
+  $('gGo').textContent = {up: 'Criar conta', reset: 'Enviar link'}[m] || 'Entrar';
+  $('gGoogleBox').hidden = m === 'reset';
+  $('gSwap').textContent = m === 'in' ? 'Criar uma conta' : 'Já tenho conta';
+  $('gForgot').hidden = m !== 'in';
+}
+
+function authMsg(e){
+  const c = e && e.code || '';
+  return {
+    'auth/invalid-credential': 'E-mail ou senha incorretos.',
+    'auth/invalid-login-credentials': 'E-mail ou senha incorretos.',
+    'auth/wrong-password': 'E-mail ou senha incorretos.',
+    'auth/user-not-found': 'E-mail ou senha incorretos.',
+    'auth/invalid-email': 'Esse e-mail não parece válido.',
+    'auth/email-already-in-use': 'Já existe uma conta com esse e-mail. Entre com ela ou recupere a senha.',
+    'auth/weak-password': 'Escolha uma senha mais forte.',
+    'auth/password-does-not-meet-requirements': 'Escolha uma senha mais forte.',
+    'auth/too-many-requests': 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+    'auth/network-request-failed': 'Sem conexão agora. Tente de novo em instantes.',
+    'auth/user-disabled': 'Essa conta foi desativada.',
+    'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.',
+    'auth/operation-not-allowed': 'Esse tipo de login ainda não está ativado neste site.',
+    'auth/unauthorized-domain': 'Este endereço ainda não está autorizado para login.',
+    'auth/user-mismatch': 'Essa é outra conta. Confirme com a mesma conta em que você entrou.',
+    'offline': 'Sem conexão agora. Tente de novo em instantes.',
+  }[c] || 'Não deu certo agora. Tente de novo em instantes.';
+}
+const popupClosed = e => ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e && e.code);
+// roda uma ação de login por vez, com os botões travados e o erro escrito no lugar certo
+async function authRun(errId, btns, f){
+  if (A.busy) return;
+  A.busy = true;
+  for (const b of btns) $(b).disabled = true;
+  $(errId).hidden = true;
+  try { await f(); }
+  catch (e) { if (!popupClosed(e)) { console.error(e); $(errId).textContent = authMsg(e); $(errId).hidden = false; } }
+  A.busy = false;
+  for (const b of btns) $(b).disabled = false;
+}
+const G_BTNS = ['gGo', 'gGoogle', 'gSwap', 'gForgot'];
+$('gForm').onsubmit = e => {
+  e.preventDefault();
+  const mail = $('gMail').value.trim(), pass = $('gPass').value, m = A.mode;
+  $('gOk').hidden = true;
+  const bad = m === 'up' && pass.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.' : m === 'in' && !pass ? 'Digite sua senha.' : '';
+  if (bad) { $('gErr').textContent = bad; $('gErr').hidden = false; return; }
+  authRun('gErr', G_BTNS, async () => {
+    if (m === 'reset') {
+      // não revela se o e-mail tem conta
+      await A.auth.sendPasswordResetEmail(mail).catch(e => { if (e.code !== 'auth/user-not-found') throw e; });
+      $('gOk').textContent = 'Se houver uma conta com esse e-mail, o link chega em alguns minutos. Olhe também o spam.'; $('gOk').hidden = false;
+    } else if (m === 'up') {
+      const c = await A.auth.createUserWithEmailAndPassword(mail, pass);
+      c.user.sendEmailVerification().catch(console.error);
+    } else await A.auth.signInWithEmailAndPassword(mail, pass);
+    $('gPass').value = '';
+  });
+};
+$('gGoogle').onclick = () => authRun('gErr', G_BTNS, () => A.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()));
+$('gSwap').onclick = () => { gate(A.mode === 'in' ? 'up' : 'in'); $('gMail').focus(); };
+$('gForgot').onclick = () => { gate('reset'); $('gMail').focus(); };
+$('gRetry').onclick = () => location.reload();
+$('gLocal').onclick = () => { lsPut(LSNOACC, '1'); gate(null); accButton(null); bootLocal(); };
+
+function accButton(u){
+  $('acc').hidden = false;
+  $('acc').textContent = u ? (u.email || u.displayName || '?')[0].toUpperCase() : 'Entrar';
+  $('acc').setAttribute('aria-label', u ? 'Sua conta' : 'Entrar');
+}
+const hasPass = u => u.providerData.some(p => p.providerId === 'password');
+$('acc').onclick = async () => {
+  const u = A.auth.currentUser;
+  if (!u) { lsPut(LSNOACC, null); return location.reload(); }
+  $('aMail').textContent = u.email || u.displayName || '';
+  $('aErr').hidden = $('aOk').hidden = $('aDelBox').hidden = true;
+  $('aDel').hidden = false; $('aPass').value = '';
+  $('aVerify').hidden = u.emailVerified;
+  $('dAcc').showModal();
+  if (!u.emailVerified) { await u.reload().catch(() => {}); $('aVerify').hidden = u.emailVerified; }
+};
+$('aResend').onclick = () => authRun('aErr', ['aResend'], async () => { await A.auth.currentUser.sendEmailVerification(); $('aOk').textContent = 'E-mail enviado. Olhe também o spam.'; $('aOk').hidden = false; });
+$('aOut').onclick = () => authRun('aErr', ['aOut', 'aDel'], () => A.auth.signOut());
+$('aDel').onclick = () => { $('aDel').hidden = true; $('aDelBox').hidden = false; $('aPassBox').hidden = !hasPass(A.auth.currentUser); };
+$('aDelBox').onsubmit = e => {
+  e.preventDefault();
+  authRun('aErr', ['aDelGo', 'aOut'], () => net(async () => {
+    const u = A.auth.currentUser;
+    // confirma a identidade antes de apagar qualquer coisa
+    if (hasPass(u)) await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, $('aPass').value));
+    else await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+    for (const k of COLS) {
+      const docs = (await userCol(k).get({source: 'server'})).docs;
+      for (let i = 0; i < docs.length; i += 400) { const b = A.db.batch(); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+    }
+    await u.delete();
+  }));
+};
+
+// ----- dados que já estavam neste navegador -----
+function localData(){
+  const read = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v.filter(r => r && r.id) : []; } catch { return []; } };
+  return {gastos: read(LS), recorrentes: read(LSR), recebimentos: read(LSN), investimentos: read(LSI)};
+}
+function offerMove(){
+  const n = Object.values(localData()).reduce((s, l) => s + l.length, 0);
+  $('move').hidden = !n || !!lsGet(LSNOMOVE + A.uid);
+  $('moveT').textContent = n === 1 ? 'Há 1 registro salvo só neste navegador, de antes do login.' : `Há ${n} registros salvos só neste navegador, de antes do login.`;
+}
+$('moveNo').onclick = () => { lsPut(LSNOMOVE + A.uid, '1'); $('move').hidden = true; };
+$('moveGo').onclick = async () => {
+  $('moveGo').disabled = $('moveNo').disabled = true;
+  try {
+    await net(async () => {
+      const ops = Object.entries(localData()).flatMap(([k, l]) => l.map(r => [userCol(k).doc(r.id), clean(r)]));
+      const n = ops.length;
+      const mk = userCol('mercado').doc('atual'), m = JSON.parse(lsGet(LSM) || 'null');
+      if (m && !(await mk.get()).exists) ops.push([mk, clean(m)]);
+      for (let i = 0; i < ops.length; i += 400) { const b = A.db.batch(); ops.slice(i, i + 400).forEach(([d, v]) => b.set(d, v)); await b.commit(); }
+      // só sai do navegador depois que o servidor confirmou tudo
+      for (const k of [LS, LSR, LSN, LSI, LSM]) lsPut(k, null);
+      toast(n === 1 ? '1 registro agora está na sua conta.' : `${n} registros agora estão na sua conta.`);
+    });
+    $('move').hidden = true;
+  } catch (e) { console.error(e); saveErr(e); }
+  $('moveGo').disabled = $('moveNo').disabled = false;
+};
 
 // ===== Render =====
 function render(){
