@@ -870,7 +870,14 @@ function learned(){
 // Cole aqui o firebaseConfig do seu projeto (console do Firebase > Configurações do projeto > Seus apps).
 // Esses valores são públicos por natureza; quem protege os dados são as regras em firestore.rules.
 // Com null, a página continua sem login e salva só no navegador.
-const FIREBASE = null;
+const FIREBASE = {
+  apiKey: 'AIzaSyB1k2XMEleSi53spAvY1Qpnzd5tz3EEl_k',
+  authDomain: 'financial-c332c.firebaseapp.com',
+  projectId: 'financial-c332c',
+  storageBucket: 'financial-c332c.firebasestorage.app',
+  messagingSenderId: '702800656440',
+  appId: '1:702800656440:web:41ded0ebc904522aa40ecd',
+};
 
 // ===== Armazenamento =====
 const LS = 'financas.tx.v1';
