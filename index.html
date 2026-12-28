@@ -522,7 +522,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sh"><span style="width:80px"></span><h2 id="dAccT">Sua conta</h2><button type="button" class="btn plain" data-close style="font-weight:700">OK</button></div>
   <div class="sb">
     <div class="sumline"><span id="aMail" style="overflow-wrap:anywhere"></span></div>
-    <div id="aVerify" hidden><p class="muted" style="font-size:14px;margin:12px 0 0">Seu e-mail ainda não foi confirmado. Confirme para garantir que você consegue recuperar a senha.</p><button type="button" class="btn plain" id="aResend">Reenviar a confirmação</button></div>
+    <div id="aVerify" hidden><p class="muted" style="font-size:14px;margin:12px 0 0">Seu e-mail ainda não foi confirmado. Confirme para recuperar a senha se precisar e para ver os gastos que dividirem com você.</p><button type="button" class="btn plain" id="aResend">Reenviar a confirmação</button></div>
     <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn" id="aSaveFile">Baixar uma cópia</button>
       <button type="button" class="btn" id="aLoadFile">Restaurar de um arquivo</button>
@@ -538,6 +538,18 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     <p class="err" id="aErr" role="alert" hidden></p>
   </div>
   <div class="sf"><button type="button" class="btn danger" id="aDel">Excluir conta</button><button type="button" class="btn" id="aOut">Sair</button></div>
+</dialog>
+
+<dialog id="dMail" aria-labelledby="dMailT">
+  <form id="fMail">
+    <div class="sh"><button type="button" class="btn plain" data-close>Cancelar</button><h2 id="dMailT">E-mail</h2><button class="btn plain" id="mGo" style="font-weight:700">Salvar</button></div>
+    <div class="sb">
+      <label class="field"><span id="mL">E-mail</span><input id="mMail" type="email" inputmode="email" autocapitalize="none" autocomplete="off" placeholder="nome@exemplo.com"></label>
+      <p class="muted" style="font-size:14px;margin:0">Quando essa pessoa entrar no app com esse e-mail, ela vai ver quanto te deve, com a descrição, a data e a parte dela em cada gasto pendente. O valor total das compras e o resto dos seus dados não aparecem para ela.</p>
+      <p class="err" id="mErr" role="alert" hidden></p>
+    </div>
+    <div class="sf"><button type="button" class="btn danger" id="mDel">Parar de mostrar</button><span></span></div>
+  </form>
 </dialog>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button id="toastB" hidden>Desfazer</button></div>
@@ -977,7 +989,7 @@ function connect(cols){
   const docsOf = snap => { const m = new Map(); for (const d of snap.docs) { const b = d.data(); if (b) m.set(d.id, {...b, id: d.id}); } return m; };
   S.col = cols.gastos;
   S.recCol = cols.recorrentes;
-  S.recCol.onSnapshot(snap => { S.rec = docsOf(snap); render(); }, () => {});
+  S.recCol.onSnapshot(snap => { S.rec = docsOf(snap); if (!snap.metadata.fromCache) S.recReady = true; render(); }, () => {});
   S.incCol = cols.recebimentos;
   S.incCol.onSnapshot(snap => { S.inc = docsOf(snap); render(); }, () => {});
   S.invCol = cols.investimentos;
@@ -989,7 +1001,7 @@ function connect(cols){
     const m = docsOf(snap);
     for (const [k, t] of m) if (t.amount == null) m.delete(k);
     S.map = m;
-    if (!snap.metadata.fromCache) { clearTimeout(timer); setBanner(''); S.ready = true; }
+    if (!snap.metadata.fromCache) { clearTimeout(timer); setBanner(''); S.ready = S.txReady = true; }
     else if (m.size) S.ready = true;
     render();
   }, err => {
@@ -1002,7 +1014,7 @@ function connect(cols){
 // ===== Conta =====
 const A = {auth: null, db: null, uid: null, mode: 'in', busy: false};
 const LSNOACC = 'financas.semconta', LSNOMOVE = 'financas.naotrazer.';
-const COLS = ['gastos', 'recorrentes', 'recebimentos', 'investimentos', 'mercado'];
+const COLS = ['gastos', 'recorrentes', 'recebimentos', 'investimentos', 'pessoas', 'mercado'];
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsPut = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 const userCol = k => A.db.collection('users/' + A.uid + '/' + k);
@@ -1037,7 +1049,7 @@ async function bootSite(){
       if (A.uid) return;
       A.uid = u.uid;
       lsPut(LSNOACC, null);
-      gate(null); accButton(u); connect(Object.fromEntries(COLS.map(k => [k, needsNet(userCol(k))]))); offerMove();
+      gate(null); accButton(u); connect(Object.fromEntries(COLS.map(k => [k, needsNet(userCol(k))]))); offerMove(); shareBoot(u);
     } else if (lsGet(LSNOACC)) { gate(null); accButton(null); bootLocal(); }
     else gate('in');
   });
@@ -1045,9 +1057,10 @@ async function bootSite(){
 
 // sem internet o Firestore deixa a gravação esperando para sempre; aqui ela falha na hora e a pessoa é avisada
 const net = f => navigator.onLine === false ? Promise.reject({code: 'offline'}) : f();
+const META = {includeMetadataChanges: true}; // sem isto o app pode não saber que o servidor já respondeu
 function needsNet(col){
   return {
-    onSnapshot: (...a) => col.onSnapshot(...a),
+    onSnapshot: (...a) => col.onSnapshot(META, ...a),
     doc: id => { const d = col.doc(id); return {onSnapshot: (...a) => d.onSnapshot(...a), set: v => net(() => d.set(v)), delete: () => net(() => d.delete())}; },
   };
 }
@@ -1144,7 +1157,7 @@ $('acc').onclick = async () => {
   $('aDel').hidden = false; $('aPass').value = '';
   $('aVerify').hidden = u.emailVerified;
   $('dAcc').showModal();
-  if (!u.emailVerified) { await u.reload().catch(() => {}); $('aVerify').hidden = u.emailVerified; }
+  if (!u.emailVerified) { await checkVerified(); $('aVerify').hidden = u.emailVerified; }
 };
 $('aResend').onclick = () => authRun('aErr', ['aResend'], async () => { await A.auth.currentUser.sendEmailVerification(); $('aOk').textContent = 'E-mail enviado. Olhe também o spam.'; $('aOk').hidden = false; });
 $('aOut').onclick = () => authRun('aErr', ['aOut', 'aDel'], () => A.auth.signOut());
@@ -1156,6 +1169,9 @@ $('aDelBox').onsubmit = e => {
     // confirma a identidade antes de apagar qualquer coisa
     if (hasPass(u)) await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, $('aPass').value));
     else await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+    D.off = true;
+    const mineOut = await A.db.collection('dividas').where('de', '==', u.uid).get({source: 'server'}).catch(e => { if (e.code === 'permission-denied') return {docs: []}; throw e; });
+    for (const d of mineOut.docs) await d.ref.delete();
     for (const k of COLS) {
       const docs = (await userCol(k).get({source: 'server'})).docs;
       for (let i = 0; i < docs.length; i += 400) { const b = A.db.batch(); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
@@ -1164,10 +1180,120 @@ $('aDelBox').onsubmit = e => {
   }));
 };
 
+// ----- dívidas compartilhadas pelo e-mail -----
+// Quem dividiu publica em dividas/{uid}__{pessoa} só a parte pendente da pessoa; as regras deixam ler
+// apenas quem publicou e quem tem aquele e-mail confirmado.
+const D = {ppl: new Map(), pplReady: false, out: null, owe: [], off: false, timer: 0, unOwe: null};
+const isMail = v => typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const MAXITENS = 300;
+
+function shareBoot(u){
+  userCol('pessoas').onSnapshot(META, snap => {
+    D.ppl = new Map(snap.docs.map(d => [d.data().n, {...d.data(), id: d.id}]));
+    if (!snap.metadata.fromCache) D.pplReady = true;
+    render();
+  }, console.error);
+  A.db.collection('dividas').where('de', '==', u.uid).onSnapshot(META, snap => {
+    if (snap.metadata.fromCache) return;
+    D.out = new Map(snap.docs.map(d => [d.id, d.data()]));
+    queueShare();
+  }, console.error);
+  checkVerified();
+}
+// a confirmação do e-mail acontece em outra aba; o token só passa a dizer isso depois de renovado
+async function checkVerified(){
+  const u = A.auth && A.auth.currentUser;
+  if (!u || D.unOwe) return;
+  try {
+    if (!u.emailVerified) await u.reload();
+    if (!u.emailVerified) return render();
+    if (!(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true);
+  } catch (e) { console.error(e); return; }
+  if (D.unOwe) return;
+  D.unOwe = A.db.collection('dividas').where('para', '==', u.email.toLowerCase()).onSnapshot(snap => {
+    D.owe = snap.docs.map(d => d.data()).filter(d => d.de !== u.uid && typeof d.total === 'number' && Array.isArray(d.itens)).sort((a, b) => b.total - a.total);
+    render();
+  }, e => { D.unOwe = null; console.error(e); });
+  render();
+}
+addEventListener('focus', () => { if (A.uid && !D.unOwe) checkVerified(); });
+
+function shareDocs(){
+  const u = A.auth.currentUser, out = new Map(), by = {};
+  for (const t of allTx()) for (const p of people(t)) if (!p.paid && D.ppl.has(p.n)) (by[p.n] ||= []).push({d: nice(t.desc).slice(0, 200), q: t.date, v: p.v || 0});
+  for (const [n, l] of Object.entries(by)) {
+    const P1 = D.ppl.get(n);
+    l.sort((a, b) => b.q.localeCompare(a.q) || a.d.localeCompare(b.d) || a.v - b.v);
+    out.set(`${A.uid}__${P1.id}`, {de: A.uid, deEmail: u.email, deNome: (u.displayName || '').slice(0, 100), para: P1.email, total: l.reduce((s, i) => s + i.v, 0), qtd: l.length, itens: l.slice(0, MAXITENS)});
+  }
+  return out;
+}
+const shareKey = d => JSON.stringify([d.de, d.deEmail, d.deNome, d.para, d.total, d.qtd, (d.itens || []).map(i => [i.d, i.q, i.v])]);
+function queueShare(){
+  if (!A.uid || D.off || !D.out || !D.pplReady || !S.txReady || !S.recReady) return;
+  clearTimeout(D.timer);
+  D.timer = setTimeout(syncShare, 800);
+}
+async function syncShare(){
+  const u = A.auth.currentUser;
+  if (D.off || !u || !u.emailVerified || navigator.onLine === false) return;
+  const want = shareDocs(), col = A.db.collection('dividas');
+  try {
+    for (const id of D.out.keys()) if (!want.has(id)) await col.doc(id).delete();
+    for (const [id, d] of want) if (!D.out.has(id) || shareKey(D.out.get(id)) !== shareKey(d)) await col.doc(id).set(d);
+  } catch (e) { console.error(e); if (e.code === 'permission-denied') D.off = true; }
+}
+
+let mailFor = '';
+function openMail(n){
+  const cur = D.ppl.get(n);
+  mailFor = n;
+  $('dMailT').textContent = n;
+  $('mL').textContent = `E-mail de ${n}`;
+  $('mMail').value = cur ? cur.email : '';
+  $('mDel').hidden = !cur;
+  $('mErr').hidden = true;
+  $('dMail').showModal();
+}
+$('fMail').onsubmit = e => {
+  e.preventDefault();
+  const mail = $('mMail').value.trim().toLowerCase(), u = A.auth.currentUser;
+  const bad = !isMail(mail) ? 'Digite um e-mail válido.' : mail === (u.email || '').toLowerCase() ? 'Esse é o seu e-mail. Digite o da outra pessoa.' : !u.emailVerified ? 'Antes, confirme o seu e-mail pelo link que enviamos. Toque na sua inicial, no topo, para reenviar.' : '';
+  if (bad) { $('mErr').textContent = bad; $('mErr').hidden = false; return; }
+  const cur = D.ppl.get(mailFor);
+  authRun('mErr', ['mGo', 'mDel'], () => net(async () => {
+    await userCol('pessoas').doc(cur ? cur.id : uid()).set({n: mailFor, email: mail, updatedAt: Date.now()});
+    $('dMail').close();
+    toast(`${mailFor} vai ver a dívida ao entrar com ${mail}.`);
+  }));
+};
+$('mDel').onclick = () => authRun('mErr', ['mGo', 'mDel'], () => net(async () => {
+  const cur = D.ppl.get(mailFor);
+  if (cur) await userCol('pessoas').doc(cur.id).delete();
+  $('dMail').close();
+  toast(`${mailFor} não vê mais a dívida pelo app.`);
+}));
+
+const oweName = d => d.deNome ? `${d.deNome} (${d.deEmail})` : d.deEmail;
+const verifyHTML = () => A.uid && !A.auth.currentUser?.emailVerified ? `<div class="card move"><p>Confirme seu e-mail pelo link que enviamos para ver o que outras pessoas dividiram com você.</p><button class="btn plain" data-act="resend">Reenviar</button><button class="btn" data-act="verified">Já confirmei</button></div>` : '';
+function oweCard(){
+  if (!D.owe.length) return verifyHTML();
+  const tot = D.owe.reduce((s, d) => s + d.total, 0);
+  return `<div class="card" style="margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><p class="eyebrow">Você deve</p><b style="font-size:22px;font-variant-numeric:tabular-nums">${fmt(tot)}</b><div class="muted" style="font-size:14px;overflow-wrap:anywhere">para ${esc(D.owe.map(oweName).join(', '))}</div></div><button class="btn plain" data-go="divisoes">Ver detalhes</button></div>`;
+}
+function oweList(){
+  if (!D.owe.length) return verifyHTML();
+  return D.owe.map(d => `<div class="card pcard" style="margin:0 0 18px">
+    <div class="ph"><div class="t"><span>Você deve para</span><b style="overflow-wrap:anywhere">${esc(d.deNome || d.deEmail)}</b>${d.deNome ? `<span style="overflow-wrap:anywhere">${esc(d.deEmail)}</span>` : ''}</div><div class="v">${fmt(d.total)}</div></div>
+    ${d.itens.map(i => `<div class="pi" style="padding-left:20px"><div class="t"><b>${esc(i.d)}</b><span>${/^\d{4}-\d{2}-\d{2}$/.test(i.q) ? dShort(i.q) : ''}</span></div><span class="a">${fmt(+i.v || 0)}</span></div>`).join('')}
+    <p class="muted" style="font-size:13px;margin:0;padding:12px 20px;border-top:.5px solid var(--line)">${d.qtd > d.itens.length ? `Mostrando os ${d.itens.length} mais recentes de ${+d.qtd || 0}. ` : ''}Quando você pagar, quem dividiu marca como pago e o valor sai daqui.</p>
+  </div>`).join('');
+}
+
 // ----- dados que já estavam neste navegador -----
 function localData(){
   const read = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v.filter(r => r && r.id) : []; } catch { return []; } };
-  return {gastos: read(LS), recorrentes: read(LSR), recebimentos: read(LSN), investimentos: read(LSI)};
+  return {gastos: read(LS), recorrentes: read(LSR), recebimentos: read(LSN), investimentos: read(LSI), pessoas: []};
 }
 function offerMove(){
   const n = Object.values(localData()).reduce((s, l) => s + l.length, 0);
@@ -1215,6 +1341,7 @@ function readBackup(text){
     recorrentes: rows('recorrentes', r => isNum(r.amount) && typeof r.name === 'string'),
     recebimentos: rows('recebimentos', r => isNum(r.amount) && isDate(r.date)),
     investimentos: rows('investimentos', r => typeof r.kind === 'string'),
+    pessoas: rows('pessoas', r => typeof r.n === 'string' && isMail(r.email) && !D.ppl.has(r.n)),
     mercado: plain(d.mercado) ? d.mercado : null,
   };
 }
@@ -1253,6 +1380,7 @@ function render(){
   const all = txs();
   $('status').textContent = !S.ready ? 'Carregando seus dados…' : (all.length ? `${all.length} gasto${all.length>1?'s':''} registrado${all.length>1?'s':''}` + (S.mode === 'cloud' ? ' · salvo na sua conta' : '') : 'Nenhum gasto ainda');
   refreshLists();
+  queueShare();
   if (S.view === 'gastos') renderGastos();
   if (S.view === 'divisoes') renderSplits();
   if (S.view === 'inicio') renderInicio();
@@ -1346,7 +1474,7 @@ function renderSplits(){
   for (const t of allTx()) for (const p of people(t)) (per[p.n] ||= []).push({t, p});
   const names = Object.keys(per).sort((a,b) => sumPend(per[b]) - sumPend(per[a]) || a.localeCompare(b));
   if (!names.length) {
-    box.innerHTML = `<div class="card empty">
+    box.innerHTML = oweList() + `<div class="card empty">
       <svg width="96" height="70" viewBox="0 0 96 70" aria-hidden="true"><circle cx="34" cy="30" r="14" fill="var(--fill)"/><circle cx="62" cy="30" r="14" fill="var(--blue)" opacity=".85"/><rect x="16" y="50" width="64" height="8" rx="4" fill="var(--fill)"/></svg>
       <h2>Nenhum gasto dividido</h2>
       <p>Em Gastos, toque em Selecionar, escolha os gastos e toque em Dividir. Aqui você vê quanto cada pessoa te deve.</p>
@@ -1354,13 +1482,13 @@ function renderSplits(){
     return;
   }
   const tot = names.reduce((s,n) => s + sumPend(per[n]), 0);
-  box.innerHTML = `<div class="card" style="margin-bottom:18px"><p class="eyebrow">Total a receber</p><div class="big">${fmt(tot)}</div></div>` + names.map(n => {
+  box.innerHTML = oweList() + `<div class="card" style="margin-bottom:18px"><p class="eyebrow">Total a receber</p><div class="big">${fmt(tot)}</div></div>` + names.map(n => {
     const items = per[n].sort((a,b) => b.t.date.localeCompare(a.t.date));
     const pend = sumPend(items), open = items.filter(i => !i.p.paid);
     const ini = n.trim().split(/\s+/).map(w => w[0]).slice(0,2).join('').toUpperCase();
     return `<div class="card pcard" data-person="${esc(n)}">
-      <div class="ph"><span class="ic" style="background:var(--blue)">${esc(ini)}</span><div class="t"><b>${esc(n)}</b><span>${open.length ? `${open.length} pendente${open.length>1?'s':''}` : 'Tudo quitado'} · ${items.length} no total</span></div><div class="v">${fmt(pend)}</div></div>
-      <div class="acts"><button class="btn plain" data-copy="${esc(n)}">Copiar resumo</button>${open.length ? `<button class="btn plain" data-payall="${esc(n)}">Marcar tudo como pago</button>` : ''}</div>
+      <div class="ph"><span class="ic" style="background:var(--blue)">${esc(ini)}</span><div class="t"><b>${esc(n)}</b><span>${open.length ? `${open.length} pendente${open.length>1?'s':''}` : 'Tudo quitado'} · ${items.length} no total</span>${D.ppl.has(n) ? `<span style="display:block;overflow-wrap:anywhere">Vê pelo app: ${esc(D.ppl.get(n).email)}</span>` : ''}</div><div class="v">${fmt(pend)}</div></div>
+      <div class="acts"><button class="btn plain" data-copy="${esc(n)}">Copiar resumo</button>${A.uid ? `<button class="btn plain" data-mail="${esc(n)}">${D.ppl.has(n) ? 'Alterar e-mail' : 'Informar e-mail'}</button>` : ''}${open.length ? `<button class="btn plain" data-payall="${esc(n)}">Marcar tudo como pago</button>` : ''}</div>
       ${open.map(i => piHTML(i, n)).join('')}
       ${items.length > open.length ? `<details><summary>${items.length - open.length} pago${items.length - open.length > 1 ? 's' : ''}</summary>${items.filter(i => i.p.paid).map(i => piHTML(i, n)).join('')}</details>` : ''}
     </div>`;
@@ -1972,7 +2100,7 @@ function renderInicio(){
       <ul class="cats"><li><span class="dot" style="background:var(--blue)"></span><span class="n">Gastos de ${esc(xm)}, sua parte</span><span class="v">${fmt(cm.spent)}</span></li>${cm.later ? `<li><span class="dot" style="background:var(--blue);opacity:.45"></span><span class="n">Parcelas que ainda vão chegar</span><span class="v">${fmt(cm.later)}</span></li>` : ''}<li><span class="dot" style="background:var(--green)"></span><span class="n">Recebimentos de ${esc(nm)}</span><span class="v">${fmt(incTot)}</span></li></ul>` : ''}
       <div class="go" style="padding-top:8px"><button class="btn plain" data-go="recebimentos">Ver recebimentos</button></div>
     </div>` : `<div class="card" style="margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">Quanto do que você recebe já está comprometido?</b><div class="muted" style="font-size:14px">Cadastre seus recebimentos para ver aqui.</div></div><button class="btn pri" data-act="addinc">Cadastrar recebimento</button></div>`;
-  box.innerHTML = incCard + `<div class="dash">
+  box.innerHTML = oweCard() + incCard + `<div class="dash">
     <div class="card">
       <p class="eyebrow">Gastos de ${esc(MONTHS[+X.slice(5) - 1])}</p>
       <div class="big">${fmt(my)}</div>
@@ -2452,6 +2580,9 @@ document.addEventListener('click', e => {
   }
   const cl = e.target.closest('[data-close]'); if (cl) { cl.closest('dialog').close(); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { copySummary(cp.dataset.copy, cp); return; }
+  const ml = e.target.closest('[data-mail]'); if (ml) { openMail(ml.dataset.mail); return; }
+  const rsd = e.target.closest('[data-act="resend"]'); if (rsd) { rsd.disabled = true; A.auth.currentUser.sendEmailVerification().then(() => toast('E-mail enviado. Olhe também o spam.'), er => { rsd.disabled = false; toast(authMsg(er)); }); return; }
+  if (e.target.closest('[data-act="verified"]')) { checkVerified().then(() => { if (!A.auth.currentUser.emailVerified) toast('Seu e-mail ainda não foi confirmado. Abra o link que enviamos.'); }); return; }
   const pa = e.target.closest('[data-payall]'); if (pa) { payAll(pa.dataset.payall); return; }
   const py = e.target.closest('[data-pay]'); if (py) { togglePaid(py.dataset.pay, py.dataset.n); return; }
 });
