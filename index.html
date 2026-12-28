@@ -338,9 +338,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
       <div class="drop" id="drop">
         <svg width="84" height="60" viewBox="0 0 84 60" aria-hidden="true"><rect x="10" y="4" width="64" height="44" rx="8" fill="var(--fill)"/><rect x="2" y="12" width="64" height="44" rx="8" fill="var(--blue)"/><rect x="2" y="21" width="64" height="7" fill="rgba(0,0,0,.25)"/><rect x="10" y="38" width="16" height="5" rx="2.5" fill="rgba(255,255,255,.75)"/><rect x="30" y="38" width="10" height="5" rx="2.5" fill="rgba(255,255,255,.5)"/></svg>
         <h2>Importe sua fatura</h2>
-        <p>Arraste o arquivo aqui ou escolha no seu dispositivo. Aceita PDF, Excel, CSV, OFX e também foto ou print da fatura.</p>
+        <p>Arraste o arquivo aqui ou escolha no seu dispositivo. Aceita PDF, Excel, CSV e OFX<span data-claude hidden> e também foto ou print da fatura</span>.</p>
         <label class="btn pri" for="file" style="cursor:pointer">Escolher arquivo</label>
-        <input id="file" type="file" multiple accept="image/*,.png,.jpg,.jpeg,.webp,.pdf,.csv,.ofx,.qfx,.txt,.xlsx,.xls,.xlsm,.ods,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <input id="file" type="file" multiple accept=".pdf,.csv,.ofx,.qfx,.txt,.xlsx,.xls,.xlsm,.ods,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         <p class="note"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" style="margin-top:2px;flex:none"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>O arquivo é lido aqui no seu navegador. Nada é enviado para fora.</p>
       </div>
       <div id="imgbox" hidden style="margin-top:18px">
@@ -477,9 +477,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sh"><span style="width:80px"></span><h2 id="dImpPosT">Importar posição</h2><button type="button" class="btn plain" data-close>Fechar</button></div>
   <div class="sb">
     <p style="margin:0 0 10px">Envie a planilha de posição da Área do Investidor da B3 ou da sua corretora, em Excel ou CSV. Ela é lida só aqui no seu aparelho.</p>
-    <p class="muted" style="font-size:14px;margin:0 0 16px">Também dá para enviar foto ou print da posição. Nesse caso, a imagem é enviada ao Claude para ser lida.</p>
+    <p class="muted" style="font-size:14px;margin:0 0 16px" data-claude hidden>Também dá para enviar foto ou print da posição. Nesse caso, a imagem é enviada ao Claude para ser lida.</p>
     <label class="btn pri" for="invFile" style="cursor:pointer">Escolher arquivo</label>
-    <input id="invFile" type="file" multiple accept=".xlsx,.xls,.csv,.ods,image/*" hidden>
+    <input id="invFile" type="file" multiple accept=".xlsx,.xls,.csv,.ods" hidden>
   </div>
 </dialog>
 
@@ -2188,7 +2188,7 @@ async function readFile(file, password){
     return impError('Não consegui ler este arquivo. Tente o Excel, CSV ou OFX que o banco oferece no app ou no internet banking.');
   }
   $('pwbox').hidden = true;
-  if (!rows.length) return impError(ext === 'pdf' ? 'Não encontrei lançamentos neste PDF. Se ele for uma imagem escaneada, envie um print da fatura ou baixe a fatura em Excel, CSV ou OFX no app do banco.' : 'Não encontrei lançamentos neste arquivo. Confira se ele tem colunas de data, descrição e valor.');
+  if (!rows.length) return impError(ext === 'pdf' ? 'Não encontrei lançamentos neste PDF. Se ele for uma imagem escaneada, ' + (IN_CLAUDE ? 'envie um print da fatura ou ' : '') + 'baixe a fatura em Excel, CSV ou OFX no app do banco.' : 'Não encontrei lançamentos neste arquivo. Confira se ele tem colunas de data, descrição e valor.');
   showReview(name, rows, ref);
 }
 function showReview(name, rows, ref){
@@ -2204,6 +2204,13 @@ function showReview(name, rows, ref){
   renderImport();
 }
 // ===== Imagens: foto ou print da fatura =====
+// só o Claude lê imagens, então fora dele a página não oferece essa opção
+const IN_CLAUDE = !!(window.claude && window.claude.use);
+if (IN_CLAUDE) {
+  for (const el of document.querySelectorAll('[data-claude]')) el.hidden = false;
+  $('file').accept = 'image/*,.png,.jpg,.jpeg,.webp,' + $('file').accept;
+  $('invFile').accept += ',image/*';
+}
 let imgFiles = [];
 async function startImages(files){
   imgFiles = files;
@@ -2282,6 +2289,7 @@ function pickFiles(list){
   const files = [...list];
   if (!files.length) return;
   const imgs = files.filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|heif|gif|bmp)$/i.test(f.name || ''));
+  if (imgs.length && !IN_CLAUDE) { closeImages(); return impError('Aqui não dá para ler fotos nem prints. Envie a fatura em PDF, Excel, CSV ou OFX, que você baixa no app do banco.'); }
   if (imgs.length) startImages(imgs.slice(0, 6)); else { closeImages(); readFile(files[0]); }
 }
 function impError(m){ $('impErr').style.color = ''; $('impErr').textContent = m; $('impErr').hidden = false; }

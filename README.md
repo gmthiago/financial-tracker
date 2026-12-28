@@ -7,7 +7,7 @@ Controle de gastos pessoal com visual minimalista, feito para o celular e para o
 - **Início:** previsão de quanto dos recebimentos do próximo mês (que pagam as faturas deste) já está comprometido com os gastos do mês, os gastos do mês com a comparação com o mês anterior e o total investido com a rentabilidade da carteira.
 - **Recebimentos:** salário, freelas e outras entradas com a data em que entram; podem repetir todo mês.
 - **Gastos:** lista do mês agrupada por dia, busca, categorias automáticas (aprende com as suas correções), edição, exclusão com desfazer.
-- **Importar fatura:** PDF (inclusive com senha), Excel (.xlsx, .xls), CSV, OFX e foto ou print. Os gastos passam por uma revisão antes de salvar; repetidos e pagamentos da fatura vêm desmarcados.
+- **Importar fatura:** PDF (inclusive com senha), Excel (.xlsx, .xls), CSV, OFX e, só dentro do Claude, foto ou print. Os gastos passam por uma revisão antes de salvar; repetidos e pagamentos da fatura vêm desmarcados.
 - **Divisões:** divide gastos em partes iguais ou com valores diferentes, mostra quanto cada pessoa deve, marca como pago e copia um resumo para enviar. Com o e-mail da pessoa cadastrado, ela entra no app com a própria conta e vê o que te deve.
 - **Mensais:** parcelamentos (parcela atual, quanto falta, mês final), assinaturas e contas recorrentes encontradas automaticamente, que também podem ser divididas (cada nova cobrança já entra dividida), e previsão dos próximos 6 meses.
 - **Conta:** login com e-mail e senha ou com Google, cada pessoa com os próprios dados. Dá para recuperar a senha, sair, excluir a conta, baixar ou restaurar uma cópia dos dados em arquivo e trazer para ela o que já estava salvo no navegador.
