@@ -1,16 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // cada pessoa lê e grava só o que está dentro da própria conta
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function dono(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function confirmado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    // Premium: existe premium/{e-mail}, criado só pelo console, e o campo opcional "ate" ainda não passou
+    function premium() {
+      let doc = /databases/$(database)/documents/premium/$(request.auth.token.email.lower());
+      return confirmado() && exists(doc) && get(doc).data.get('ate', request.time + duration.value(1, 'd')) > request.time;
+    }
+
+    // cada pessoa lê e grava só o que está dentro da própria conta;
+    // recorrentes e investimentos novos são do Premium, mas o que já existe continua editável
+    match /users/{uid}/{lista}/{id} {
+      allow read, update, delete: if dono(uid);
+      allow create: if dono(uid) && (!(lista in ['recorrentes', 'investimentos']) || premium());
+    }
+
+    match /premium/{email} {
+      allow get: if confirmado() && email == request.auth.token.email.lower();
+    }
+
+    // pedidos de Premium: a pessoa só registra o próprio; quem lê é o dono do projeto, no console
+    match /pedidos/{uid} {
+      allow create, update: if dono(uid) && confirmado()
+        && request.resource.data.keys().hasOnly(['email', 'em'])
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.em == request.time;
+      allow delete: if dono(uid);
     }
 
     // o que uma pessoa deve para outra: grava quem dividiu; lê quem dividiu e o dono do e-mail, se confirmado
     match /dividas/{id} {
-      function confirmado() {
-        return request.auth != null && request.auth.token.email_verified == true;
-      }
       function valida(d) {
         return d.keys().hasOnly(['de', 'deEmail', 'deNome', 'para', 'total', 'qtd', 'itens'])
           && d.de == request.auth.uid

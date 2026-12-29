@@ -270,6 +270,16 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     <button class="btn pri" id="moveGo">Trazer para a conta</button>
   </div>
 
+  <!-- PREMIUM: aparece no lugar da aba que a conta gratuita não tem -->
+  <section id="v-lock" hidden>
+    <div class="card empty">
+      <span class="pill b" style="margin:0">Premium</span>
+      <h2 id="lockT"></h2>
+      <p id="lockP"></p>
+      <button class="btn pri" data-act="plans">Conhecer o Premium</button>
+    </div>
+  </section>
+
   <!-- INICIO -->
   <section id="v-inicio">
     <div id="inicio"></div>
@@ -338,9 +348,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
       <div class="drop" id="drop">
         <svg width="84" height="60" viewBox="0 0 84 60" aria-hidden="true"><rect x="10" y="4" width="64" height="44" rx="8" fill="var(--fill)"/><rect x="2" y="12" width="64" height="44" rx="8" fill="var(--blue)"/><rect x="2" y="21" width="64" height="7" fill="rgba(0,0,0,.25)"/><rect x="10" y="38" width="16" height="5" rx="2.5" fill="rgba(255,255,255,.75)"/><rect x="30" y="38" width="10" height="5" rx="2.5" fill="rgba(255,255,255,.5)"/></svg>
         <h2>Importe sua fatura</h2>
-        <p>Arraste o arquivo aqui ou escolha no seu dispositivo. Aceita PDF, Excel, CSV, OFX e também foto ou print da fatura.</p>
+        <p>Arraste o arquivo aqui ou escolha no seu dispositivo. Aceita PDF, Excel, CSV e OFX<span data-claude hidden> e também foto ou print da fatura</span>.</p>
         <label class="btn pri" for="file" style="cursor:pointer">Escolher arquivo</label>
-        <input id="file" type="file" multiple accept="image/*,.png,.jpg,.jpeg,.webp,.pdf,.csv,.ofx,.qfx,.txt,.xlsx,.xls,.xlsm,.ods,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <input id="file" type="file" multiple accept=".pdf,.csv,.ofx,.qfx,.txt,.xlsx,.xls,.xlsm,.ods,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         <p class="note"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" style="margin-top:2px;flex:none"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>O arquivo é lido aqui no seu navegador. Nada é enviado para fora.</p>
       </div>
       <div id="imgbox" hidden style="margin-top:18px">
@@ -477,9 +487,9 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sh"><span style="width:80px"></span><h2 id="dImpPosT">Importar posição</h2><button type="button" class="btn plain" data-close>Fechar</button></div>
   <div class="sb">
     <p style="margin:0 0 10px">Envie a planilha de posição da Área do Investidor da B3 ou da sua corretora, em Excel ou CSV. Ela é lida só aqui no seu aparelho.</p>
-    <p class="muted" style="font-size:14px;margin:0 0 16px">Também dá para enviar foto ou print da posição. Nesse caso, a imagem é enviada ao Claude para ser lida.</p>
+    <p class="muted" style="font-size:14px;margin:0 0 16px" data-claude hidden>Também dá para enviar foto ou print da posição. Nesse caso, a imagem é enviada ao Claude para ser lida.</p>
     <label class="btn pri" for="invFile" style="cursor:pointer">Escolher arquivo</label>
-    <input id="invFile" type="file" multiple accept=".xlsx,.xls,.csv,.ods,image/*" hidden>
+    <input id="invFile" type="file" multiple accept=".xlsx,.xls,.csv,.ods" hidden>
   </div>
 </dialog>
 
@@ -526,6 +536,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
   <div class="sh"><span style="width:80px"></span><h2 id="dAccT">Sua conta</h2><button type="button" class="btn plain" data-close style="font-weight:700">OK</button></div>
   <div class="sb">
     <div class="sumline"><span id="aMail" style="overflow-wrap:anywhere"></span></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-left:14px"><span id="aPlan"></span><button type="button" class="btn plain" data-act="plans">Ver planos</button></div>
     <div id="aVerify" hidden><p class="muted" style="font-size:14px;margin:12px 0 0">Seu e-mail ainda não foi confirmado. Confirme para recuperar a senha se precisar e para ver os gastos que dividirem com você.</p><button type="button" class="btn plain" id="aResend">Reenviar a confirmação</button></div>
     <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn" id="aSaveFile">Baixar uma cópia</button>
@@ -554,6 +565,30 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
     </div>
     <div class="sf"><button type="button" class="btn danger" id="mDel">Parar de mostrar</button><span></span></div>
   </form>
+</dialog>
+
+<dialog id="dPlan" aria-labelledby="dPlanT">
+  <div class="sh"><span style="width:80px"></span><h2 id="dPlanT">Planos</h2><button type="button" class="btn plain" data-close style="font-weight:700">OK</button></div>
+  <div class="sb">
+    <p style="margin:0 0 16px" id="plNow"></p>
+    <h3 style="margin:0 0 6px;font-size:17px">Grátis</h3>
+    <ul style="margin:0 0 18px;padding-left:20px">
+      <li>Gastos e recebimentos sem limite, digitados à mão</li>
+      <li>Previsão do mês no Início</li>
+      <li>Divisões, inclusive mostrar a dívida para quem deve</li>
+      <li>Baixar e restaurar uma cópia dos dados</li>
+    </ul>
+    <h3 style="margin:0 0 6px;font-size:17px">Premium</h3>
+    <ul style="margin:0;padding-left:20px">
+      <li>Tudo do Grátis</li>
+      <li>Importar faturas em PDF, Excel, CSV e OFX</li>
+      <li>Mensais: parcelamentos, assinaturas, contas recorrentes e previsão de 6 meses</li>
+      <li>Carteira de investimentos</li>
+    </ul>
+    <p class="err" id="plErr" role="alert" hidden></p>
+    <p class="okmsg" id="plOk" role="status" hidden></p>
+  </div>
+  <div class="sf"><span></span><button type="button" class="btn pri" id="plAsk">Quero o Premium</button></div>
 </dialog>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button id="toastB" hidden>Desfazer</button></div>
@@ -918,6 +953,7 @@ async function removeInc(id){
 const LSR = 'financas.rec.v1';
 function lsSaveRec(){ try { localStorage.setItem(LSR, JSON.stringify([...S.rec.values()])); } catch {} }
 async function saveRec(r){
+  needPremium(S.rec, r.id);
   r.updatedAt = Date.now();
   S.rec.set(r.id, r);
   if (S.mode === 'cloud') await S.recCol.doc(r.id).set(clean(r)); else lsSaveRec();
@@ -928,6 +964,7 @@ async function removeRec(id){
 }
 const LSI = 'financas.inv.v1', LSM = 'financas.mkt.v1';
 async function saveInv(i){
+  needPremium(S.inv, i.id);
   i.updatedAt = Date.now();
   S.inv.set(i.id, i);
   if (S.mode === 'cloud') await S.invCol.doc(i.id).set(clean(i)); else { try { localStorage.setItem(LSI, JSON.stringify([...S.inv.values()])); } catch {} }
@@ -955,6 +992,7 @@ async function remove(id){
   if (S.mode === 'cloud') await S.col.doc(id).delete(); else lsSave();
 }
 function saveErr(e){
+  if (e && e.code === 'premium') return toast('Isso faz parte do Premium. Veja os planos na sua conta.');
   const msg = e && e.code === 'offline' ? 'Você está sem internet, então isso não foi salvo. Tente de novo quando a conexão voltar.' : e && e.code === 'quota_exceeded' ? 'O espaço de armazenamento acabou. Exclua alguns gastos antigos para salvar novos.' : 'Não consegui salvar agora. Tente de novo em instantes.';
   toast(msg);
 }
@@ -1157,6 +1195,7 @@ $('acc').onclick = async () => {
   const u = A.auth.currentUser;
   if (!u) { lsPut(LSNOACC, null); return location.reload(); }
   $('aMail').textContent = u.email || u.displayName || '';
+  $('aPlan').textContent = PL.ready ? planName() : '';
   $('aErr').hidden = $('aOk').hidden = $('aDelBox').hidden = true;
   $('aDel').hidden = false; $('aPass').value = '';
   $('aVerify').hidden = u.emailVerified;
@@ -1176,11 +1215,59 @@ $('aDelBox').onsubmit = e => {
     D.off = true;
     const mineOut = await A.db.collection('dividas').where('de', '==', u.uid).get({source: 'server'}).catch(e => { if (e.code === 'permission-denied') return {docs: []}; throw e; });
     for (const d of mineOut.docs) await d.ref.delete();
+    await A.db.collection('pedidos').doc(u.uid).delete().catch(e => { if (e.code !== 'permission-denied') throw e; });
     for (const k of COLS) {
       const docs = (await userCol(k).get({source: 'server'})).docs;
       for (let i = 0; i < docs.length; i += 400) { const b = A.db.batch(); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
     }
     await u.delete();
+  }));
+};
+
+// ----- planos -----
+// Quem é Premium tem um documento premium/{e-mail}, criado só pelo dono do projeto no console do Firebase.
+// O campo opcional "ate" (data) encerra o acesso. As regras repetem este bloqueio para recorrentes e investimentos.
+const PL = {ready: false, on: false, until: null, un: null};
+const planOn = () => PL.on && (!PL.until || PL.until > Date.now());
+// dentro do Claude, ou numa cópia sem Firebase, não há planos: tudo liberado
+const hasPlans = () => !IN_CLAUDE && !!FIREBASE;
+const isFree = () => hasPlans() && (S.mode === 'local' || PL.ready) && !planOn();
+const LOCKS = {
+  mensais: ['Parcelas e contas do mês', 'Acompanhe parcelamentos, assinaturas e contas recorrentes, e veja a previsão dos próximos 6 meses.'],
+  carteira: ['Carteira de investimentos', 'Reúna ações, FIIs, ETFs, cripto e renda fixa e acompanhe a rentabilidade.'],
+  importar: ['Importar faturas', 'Envie a fatura em PDF, Excel, CSV ou OFX, e os gastos entram já com categoria.'],
+};
+// o que já foi cadastrado continua visível e editável; o plano só impede criar coisa nova
+const lockedView = v => !!LOCKS[v] && isFree() && !(v === 'mensais' ? S.rec.size : v === 'carteira' ? S.inv.size : 0);
+function needPremium(map, id){ if (isFree() && !map.has(id)) throw {code: 'premium'}; }
+function watchPlan(mail){
+  if (PL.un) return;
+  PL.un = A.db.collection('premium').doc(mail).onSnapshot(META, snap => {
+    if (snap.metadata.fromCache && !snap.exists) return;
+    const d = snap.exists ? snap.data() : null;
+    PL.on = !!d;
+    PL.until = d && d.ate && d.ate.toMillis ? d.ate.toMillis() : null;
+    PL.ready = true;
+    offerMove(); render();
+  }, e => { console.error(e); PL.un = null; PL.ready = true; offerMove(); render(); });
+}
+const planName = () => planOn() ? 'Plano Premium' + (PL.until ? ' até ' + new Date(PL.until).toLocaleDateString('pt-BR') : '') : 'Plano Grátis';
+function openPlans(){
+  const u = A.auth && A.auth.currentUser;
+  $('plNow').textContent = !u ? 'Você está usando sem conta, com os recursos do plano Grátis.' : `Você está no ${planName().replace('Plano', 'plano')}.`;
+  $('plErr').hidden = $('plOk').hidden = true;
+  $('plAsk').hidden = planOn();
+  $('plAsk').textContent = u ? 'Quero o Premium' : 'Entrar ou criar conta';
+  if (!$('dPlan').open) $('dPlan').showModal();
+}
+$('plAsk').onclick = () => {
+  const u = A.auth.currentUser;
+  if (!u) { lsPut(LSNOACC, null); return location.reload(); }
+  if (!u.emailVerified) { $('plErr').textContent = 'Antes, confirme o seu e-mail pelo link que enviamos.'; $('plErr').hidden = false; return; }
+  authRun('plErr', ['plAsk'], () => net(async () => {
+    await A.db.collection('pedidos').doc(u.uid).set({email: u.email.toLowerCase(), em: firebase.firestore.FieldValue.serverTimestamp()});
+    $('plAsk').hidden = true;
+    $('plOk').textContent = 'Pedido enviado. Quando o Premium for liberado, ele aparece aqui sozinho.'; $('plOk').hidden = false;
   }));
 };
 
@@ -1210,10 +1297,11 @@ async function checkVerified(){
   if (!u || D.unOwe) return;
   try {
     if (!u.emailVerified) await u.reload();
-    if (!u.emailVerified) return render();
+    if (!u.emailVerified) { if (!PL.ready) { PL.ready = true; offerMove(); } return render(); }
     if (!(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true);
   } catch (e) { console.error(e); return; }
   if (D.unOwe) return;
+  watchPlan(u.email.toLowerCase());
   D.unOwe = A.db.collection('dividas').where('para', '==', u.email.toLowerCase()).onSnapshot(snap => {
     D.owe = snap.docs.map(d => d.data()).filter(d => d.de !== u.uid && typeof d.total === 'number' && Array.isArray(d.itens)).sort((a, b) => b.total - a.total);
     render();
@@ -1299,8 +1387,10 @@ function localData(){
   const read = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v.filter(r => r && r.id) : []; } catch { return []; } };
   return {gastos: read(LS), recorrentes: read(LSR), recebimentos: read(LSN), investimentos: read(LSI), pessoas: []};
 }
+const PAID = ['recorrentes', 'investimentos']; // no Grátis, as regras recusam registros novos aqui
 function offerMove(){
-  const n = Object.values(localData()).reduce((s, l) => s + l.length, 0);
+  if (!PL.ready) return;
+  const n = Object.entries(localData()).reduce((s, [k, l]) => s + (isFree() && PAID.includes(k) ? 0 : l.length), 0);
   $('move').hidden = !n || !!lsGet(LSNOMOVE + A.uid);
   $('moveT').textContent = n === 1 ? 'Há 1 registro salvo só neste navegador, de antes do login.' : `Há ${n} registros salvos só neste navegador, de antes do login.`;
 }
@@ -1308,24 +1398,24 @@ $('moveNo').onclick = () => { lsPut(LSNOMOVE + A.uid, '1'); $('move').hidden = t
 // grava na conta só o que ainda não está nela; devolve quantos registros entraram
 async function addToAccount(data){
   const ops = [];
-  let added = 0;
+  let added = 0, skipped = 0;
   for (const k of COLS.filter(k => k !== 'mercado')) {
     if (!data[k].length) continue;
     const have = new Set((await userCol(k).get({source: 'server'})).docs.map(d => d.id));
-    for (const r of data[k]) if (!have.has(r.id)) { have.add(r.id); ops.push([userCol(k).doc(r.id), clean(r)]); added++; }
+    for (const r of data[k]) if (!have.has(r.id)) { have.add(r.id); if (isFree() && PAID.includes(k)) { skipped++; continue; } ops.push([userCol(k).doc(r.id), clean(r)]); added++; }
   }
   const mk = userCol('mercado').doc('atual');
   if (data.mercado && !(await mk.get({source: 'server'})).exists) ops.push([mk, clean(data.mercado)]);
   for (let i = 0; i < ops.length; i += 400) { const b = A.db.batch(); ops.slice(i, i + 400).forEach(([d, v]) => b.set(d, v)); await b.commit(); }
-  return added;
+  return {added, skipped};
 }
 $('moveGo').onclick = async () => {
   $('moveGo').disabled = $('moveNo').disabled = true;
   try {
     await net(async () => {
-      const n = await addToAccount({...localData(), mercado: JSON.parse(lsGet(LSM) || 'null')});
-      // só sai do navegador depois que o servidor confirmou tudo
-      for (const k of [LS, LSR, LSN, LSI, LSM]) lsPut(k, null);
+      const {added: n, skipped} = await addToAccount({...localData(), mercado: JSON.parse(lsGet(LSM) || 'null')});
+      // só sai do navegador depois que o servidor confirmou tudo; o que o plano não aceita continua aqui
+      for (const k of skipped ? [LS, LSN] : [LS, LSR, LSN, LSI, LSM]) lsPut(k, null);
       toast(n === 1 ? '1 registro agora está na sua conta.' : `${n} registros agora estão na sua conta.`);
     });
     $('move').hidden = true;
@@ -1369,8 +1459,9 @@ $('aFile').onchange = e => {
   authRun('aErr', ['aSaveFile', 'aLoadFile', 'aOut', 'aDel'], () => net(async () => {
     const d = readBackup(await f.text());
     if (!d) throw {code: 'arquivo'};
-    const total = COLS.reduce((s, k) => s + (Array.isArray(d[k]) ? d[k].length : 0), 0), n = await addToAccount(d);
-    $('aOk').textContent = n ? `${n} registro${n > 1 ? 's' : ''} restaurado${n > 1 ? 's' : ''}.` + (total > n ? ` Os outros ${total - n} já estavam na conta.` : '') : 'Tudo o que está no arquivo já estava na conta.';
+    const total = COLS.reduce((s, k) => s + (Array.isArray(d[k]) ? d[k].length : 0), 0), {added: n, skipped} = await addToAccount(d);
+    $('aOk').textContent = n ? `${n} registro${n > 1 ? 's' : ''} restaurado${n > 1 ? 's' : ''}.` + (total > n ? total > n + skipped ? ` Os outros ${total - n - skipped} já estavam na conta.` : '' : '') : skipped ? '' : 'Tudo o que está no arquivo já estava na conta.';
+    if (skipped) $('aOk').textContent += ` ${skipped} de Mensais e Carteira não entraram, porque fazem parte do Premium.`;
     $('aOk').hidden = false;
   }));
 };
@@ -1380,7 +1471,10 @@ function render(){
   $('mlabel').textContent = mLabel(S.month);
   for (const b of document.querySelectorAll('.bar .seg button')) b.setAttribute('aria-pressed', b.dataset.v === S.view);
   $('addL').textContent = S.view === 'recebimentos' ? 'Novo recebimento' : 'Novo gasto';
-  for (const v of ['inicio','gastos','recebimentos','divisoes','mensais','carteira','importar']) $('v-'+v).hidden = S.view !== v;
+  const lock = lockedView(S.view);
+  for (const v of ['inicio','gastos','recebimentos','divisoes','mensais','carteira','importar']) $('v-'+v).hidden = S.view !== v || lock;
+  $('v-lock').hidden = !lock;
+  if (lock) [$('lockT').textContent, $('lockP').textContent] = LOCKS[S.view];
   const all = txs();
   $('status').textContent = !S.ready ? 'Carregando seus dados…' : (all.length ? `${all.length} gasto${all.length>1?'s':''} registrado${all.length>1?'s':''}` + (S.mode === 'cloud' ? ' · salvo na sua conta' : '') : 'Nenhum gasto ainda');
   refreshLists();
@@ -1390,7 +1484,7 @@ function render(){
   if (S.view === 'inicio') renderInicio();
   if (S.view === 'recebimentos') renderRecebimentos();
   if (S.view === 'mensais') renderMensais();
-  if (S.view === 'carteira') { renderCarteira(); if (S.ready && S.mode !== 'loading') refreshMarket(false); }
+  if (S.view === 'carteira' && !lock) { renderCarteira(); if (S.ready && S.mode !== 'loading') refreshMarket(false); }
   if (S.view === 'importar') renderImport();
 }
 
@@ -2111,7 +2205,7 @@ function renderInicio(){
       <div class="delta">${list.length ? `Sua parte de ${fmt(total)} em compras${delta ? ' · ' + esc(delta) : ''}` : 'Nenhum gasto neste mês ainda'}</div>
       ${top.length ? `<div class="stackbar">${top.map(([k,v]) => `<i style="width:${(v/sum*100).toFixed(2)}%;background:${cat(k).c}"></i>`).join('')}</div>
       <ul class="cats">${top.slice(0, 3).map(([k,v]) => `<li><span class="dot" style="background:${cat(k).c}"></span><span class="n">${esc(cat(k).n)}</span><span class="v">${fmt(v)}</span><span class="p">${Math.round(v/sum*100)}%</span></li>`).join('')}</ul>` : ''}
-      <div class="go"><button class="btn plain" data-go="${list.length ? 'gastos' : 'importar'}">${list.length ? 'Ver gastos' : 'Importar fatura'}</button></div>
+      <div class="go"><button class="btn plain" data-go="${list.length || isFree() ? 'gastos' : 'importar'}">${list.length || isFree() ? 'Ver gastos' : 'Importar fatura'}</button></div>
     </div>
     <div class="card">
       <p class="eyebrow">Total investido</p>
@@ -2188,7 +2282,7 @@ async function readFile(file, password){
     return impError('Não consegui ler este arquivo. Tente o Excel, CSV ou OFX que o banco oferece no app ou no internet banking.');
   }
   $('pwbox').hidden = true;
-  if (!rows.length) return impError(ext === 'pdf' ? 'Não encontrei lançamentos neste PDF. Se ele for uma imagem escaneada, envie um print da fatura ou baixe a fatura em Excel, CSV ou OFX no app do banco.' : 'Não encontrei lançamentos neste arquivo. Confira se ele tem colunas de data, descrição e valor.');
+  if (!rows.length) return impError(ext === 'pdf' ? 'Não encontrei lançamentos neste PDF. Se ele for uma imagem escaneada, ' + (IN_CLAUDE ? 'envie um print da fatura ou ' : '') + 'baixe a fatura em Excel, CSV ou OFX no app do banco.' : 'Não encontrei lançamentos neste arquivo. Confira se ele tem colunas de data, descrição e valor.');
   showReview(name, rows, ref);
 }
 function showReview(name, rows, ref){
@@ -2204,6 +2298,13 @@ function showReview(name, rows, ref){
   renderImport();
 }
 // ===== Imagens: foto ou print da fatura =====
+// só o Claude lê imagens, então fora dele a página não oferece essa opção
+const IN_CLAUDE = !!(window.claude && window.claude.use);
+if (IN_CLAUDE) {
+  for (const el of document.querySelectorAll('[data-claude]')) el.hidden = false;
+  $('file').accept = 'image/*,.png,.jpg,.jpeg,.webp,' + $('file').accept;
+  $('invFile').accept += ',image/*';
+}
 let imgFiles = [];
 async function startImages(files){
   imgFiles = files;
@@ -2279,9 +2380,11 @@ async function prepImage(f, max){
   } catch { return f; }
 }
 function pickFiles(list){
+  if (isFree()) return openPlans();
   const files = [...list];
   if (!files.length) return;
   const imgs = files.filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|heif|gif|bmp)$/i.test(f.name || ''));
+  if (imgs.length && !IN_CLAUDE) { closeImages(); return impError('Aqui não dá para ler fotos nem prints. Envie a fatura em PDF, Excel, CSV ou OFX, que você baixa no app do banco.'); }
   if (imgs.length) startImages(imgs.slice(0, 6)); else { closeImages(); readFile(files[0]); }
 }
 function impError(m){ $('impErr').style.color = ''; $('impErr').textContent = m; $('impErr').hidden = false; }
@@ -2340,6 +2443,7 @@ async function readPdf(buf, password){
 }
 
 async function saveImport(){
+  if (isFree()) return openPlans();
   const I = S.imp; if (!I || I.saving) return;
   const on = I.rows.filter(r => r.on);
   if (!on.length) return;
@@ -2559,6 +2663,7 @@ $('doCat').onchange = async e => {
   toast(`Categoria alterada para ${cat(k).n}.`); render();
 };
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-act="plans"]')) { openPlans(); return; }
   const go = e.target.closest('[data-go]'); if (go) { S.view = go.dataset.go; render(); return; }
   const act = e.target.closest('[data-act=add]'); if (act) { openEdit(null); return; }
   if (e.target.closest('[data-act=addrec]')) { openRec(null); return; }
