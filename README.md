@@ -36,6 +36,14 @@ O login usa o Firebase e funciona no plano gratuito. A constante `FIREBASE` do `
 
 O `firebase.json` já deixa tudo pronto para publicar no Firebase Hosting com `firebase deploy`.
 
+## Planos
+
+A conta gratuita tem gastos e recebimentos digitados à mão, a previsão do mês, as divisões (com a dívida visível para quem deve) e a cópia dos dados. O Premium acrescenta importar faturas, Mensais e Carteira. O que já foi cadastrado continua visível e editável quando o Premium acaba.
+
+Para liberar o Premium, crie no console do Firestore um documento na coleção `premium` com o e-mail da conta, em minúsculas, como ID. O campo opcional `ate` (timestamp) define quando o acesso termina. Os pedidos feitos pelo app ficam na coleção `pedidos`.
+
+As regras do Firestore recusam recorrentes e investimentos novos fora do Premium. O limite da importação vale só na tela, porque ela grava gastos comuns.
+
 ## Tecnologias
 
 HTML, CSS e JavaScript puros. [pdf.js](https://mozilla.github.io/pdf.js/) para PDF e [SheetJS](https://sheetjs.com/) para planilhas, carregados de CDN só quando são usados. [Firebase](https://firebase.google.com/) para login e dados na nuvem fora do Claude.
