@@ -229,7 +229,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(4px)}
         <button type="button" class="btn plain" id="gForgot">Esqueci a senha</button>
       </div>
     </div>
-    <div class="links"><button type="button" class="btn plain" id="gRetry" hidden>Tentar de novo</button><button type="button" class="btn plain" id="gLocal" hidden>Usar sem conta neste navegador</button></div>
+    <div class="links"><button type="button" class="btn plain" id="gRetry" hidden>Tentar de novo</button></div>
   </div>
 </main>
 
@@ -1006,7 +1006,7 @@ function bootLocal(){
   try { for (const r of JSON.parse(localStorage.getItem(LSN) || '[]')) S.inc.set(r.id, r); } catch {}
   try { for (const r of JSON.parse(localStorage.getItem(LSI) || '[]')) S.inv.set(r.id, r); S.mkt = JSON.parse(localStorage.getItem(LSM) || 'null'); } catch {}
   S.ready = true;
-  setBanner(A.auth ? 'Seus gastos estão sendo salvos só neste navegador. Entre na sua conta para guardar na nuvem e abrir em outros aparelhos.' : 'Seus gastos estão sendo salvos só neste navegador. Abra a página pelo Claude, com sua conta, para guardar na nuvem.');
+  setBanner('Seus gastos estão sendo salvos só neste navegador. Abra a página pelo Claude, com sua conta, para guardar na nuvem.');
   render();
 }
 
@@ -1055,7 +1055,7 @@ function connect(cols){
 
 // ===== Conta =====
 const A = {auth: null, db: null, uid: null, mode: 'in', busy: false};
-const LSNOACC = 'financas.semconta', LSNOMOVE = 'financas.naotrazer.';
+const LSNOMOVE = 'financas.naotrazer.';
 const COLS = ['gastos', 'recorrentes', 'recebimentos', 'investimentos', 'pessoas', 'mercado'];
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsPut = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
@@ -1090,10 +1090,8 @@ async function bootSite(){
     if (u) {
       if (A.uid) return;
       A.uid = u.uid;
-      lsPut(LSNOACC, null);
       gate(null); accButton(u); connect(Object.fromEntries(COLS.map(k => [k, needsNet(userCol(k))]))); offerMove(); shareBoot(u);
-    } else if (lsGet(LSNOACC)) { gate(null); accButton(null); bootLocal(); }
-    else gate('in');
+    } else gate('in');
   });
 }
 
@@ -1115,7 +1113,6 @@ function gate(m){
   $('gSub').textContent = {load: 'Carregando…', fail: 'Não consegui carregar o login. Confira sua conexão e tente de novo.', in: 'Entre para ver seus gastos.', up: 'Crie sua conta. Seus dados ficam visíveis só para você.', reset: 'Digite seu e-mail para receber o link de uma nova senha.'}[m];
   $('gCard').hidden = !form;
   $('gRetry').hidden = m !== 'fail';
-  $('gLocal').hidden = m !== 'in';
   $('gErr').hidden = $('gOk').hidden = true;
   $('gPassBox').hidden = m === 'reset';
   $('gPass').autocomplete = m === 'up' ? 'new-password' : 'current-password';
@@ -1183,17 +1180,15 @@ $('gGoogle').onclick = () => authRun('gErr', G_BTNS, () => A.auth.signInWithPopu
 $('gSwap').onclick = () => { gate(A.mode === 'in' ? 'up' : 'in'); $('gMail').focus(); };
 $('gForgot').onclick = () => { gate('reset'); $('gMail').focus(); };
 $('gRetry').onclick = () => location.reload();
-$('gLocal').onclick = () => { lsPut(LSNOACC, '1'); gate(null); accButton(null); bootLocal(); };
 
 function accButton(u){
   $('acc').hidden = false;
-  $('acc').textContent = u ? (u.email || u.displayName || '?')[0].toUpperCase() : 'Entrar';
-  $('acc').setAttribute('aria-label', u ? 'Sua conta' : 'Entrar');
+  $('acc').textContent = (u.email || u.displayName || '?')[0].toUpperCase();
+  $('acc').setAttribute('aria-label', 'Sua conta');
 }
 const hasPass = u => u.providerData.some(p => p.providerId === 'password');
 $('acc').onclick = async () => {
   const u = A.auth.currentUser;
-  if (!u) { lsPut(LSNOACC, null); return location.reload(); }
   $('aMail').textContent = u.email || u.displayName || '';
   $('aPlan').textContent = PL.ready ? planName() : '';
   $('aErr').hidden = $('aOk').hidden = $('aDelBox').hidden = true;
@@ -1231,7 +1226,7 @@ const PL = {ready: false, on: false, until: null, un: null};
 const planOn = () => PL.on && (!PL.until || PL.until > Date.now());
 // dentro do Claude, ou numa cópia sem Firebase, não há planos: tudo liberado
 const hasPlans = () => !IN_CLAUDE && !!FIREBASE;
-const isFree = () => hasPlans() && (S.mode === 'local' || PL.ready) && !planOn();
+const isFree = () => hasPlans() && PL.ready && !planOn();
 const LOCKS = {
   mensais: ['Parcelas e contas do mês', 'Acompanhe parcelamentos, assinaturas e contas recorrentes, e veja a previsão dos próximos 6 meses.'],
   carteira: ['Carteira de investimentos', 'Reúna ações, FIIs, ETFs, cripto e renda fixa e acompanhe a rentabilidade.'],
@@ -1253,16 +1248,13 @@ function watchPlan(mail){
 }
 const planName = () => planOn() ? 'Plano Premium' + (PL.until ? ' até ' + new Date(PL.until).toLocaleDateString('pt-BR') : '') : 'Plano Grátis';
 function openPlans(){
-  const u = A.auth && A.auth.currentUser;
-  $('plNow').textContent = !u ? 'Você está usando sem conta, com os recursos do plano Grátis.' : `Você está no ${planName().replace('Plano', 'plano')}.`;
+  $('plNow').textContent = `Você está no ${planName().replace('Plano', 'plano')}.`;
   $('plErr').hidden = $('plOk').hidden = true;
   $('plAsk').hidden = planOn();
-  $('plAsk').textContent = u ? 'Quero o Premium' : 'Entrar ou criar conta';
   if (!$('dPlan').open) $('dPlan').showModal();
 }
 $('plAsk').onclick = () => {
   const u = A.auth.currentUser;
-  if (!u) { lsPut(LSNOACC, null); return location.reload(); }
   if (!u.emailVerified) { $('plErr').textContent = 'Antes, confirme o seu e-mail pelo link que enviamos.'; $('plErr').hidden = false; return; }
   authRun('plErr', ['plAsk'], () => net(async () => {
     await A.db.collection('pedidos').doc(u.uid).set({email: u.email.toLowerCase(), em: firebase.firestore.FieldValue.serverTimestamp()});
